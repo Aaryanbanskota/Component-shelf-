@@ -3,6 +3,10 @@
 // @namespace    https://component-shelf.local/
 // @version      1.0.0
 // @description  Component shelf Website Capture mascot. High-fidelity universal DOM/JS/SPA/ShadowDOM/SVG/WebGL capture with Component shelf unified Light/Dark UI, zero cross-origin redirect popups, sticky-nav deduplication, inline line splitting, SVG <use> expansion, radial/conic/OKLCH gradients, and WebP->PNG conversion.
+// @homepageURL  https://aaryanbanskota.github.io/Component-shelf-/
+// @supportURL   https://github.com/Aaryanbanskota/Component-shelf-/issues
+// @updateURL    https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js
+// @downloadURL  https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js
 // @match        http://*/*
 // @match        https://*/*
 // @noframes
@@ -1684,6 +1688,20 @@
   $("download").addEventListener("click", download);
   $("copy").addEventListener("click", copy);
   $("aispec").addEventListener("click", copyAiSpec);
+
+  // Presence handshake & launcher hook for the Component shelf setup page
+  if (/^(aaryanbanskota\.github\.io|localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+    document.documentElement.dataset.csUserscriptVersion = SCANNER;
+  }
+  window.addEventListener("message", ev => {
+    if (!ev.data || typeof ev.data !== "object") return;
+    if (ev.data.type === "CS_USERSCRIPT_PING") {
+      window.postMessage({ type: "CS_USERSCRIPT_PONG", version: SCANNER }, "*");
+    } else if (ev.data.type === "CS_OPEN_SCANNER") {
+      $("box").classList.remove("hidden");
+      $("launcher").classList.add("hidden");
+    }
+  });
   } // end boot()
 
   if (document.readyState === "loading") {

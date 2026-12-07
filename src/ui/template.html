@@ -270,7 +270,25 @@
           </span>
           <div style="min-width:0;flex:1;">
             <div style="font-weight:600;font-size:12px;color:var(--fg);">Website Capture → Editable Figma</div>
-            <div style="font-size:11px;color:var(--muted);">Processed locally · Large JSONs stay in fast memory buffer (no UI freeze).</div>
+            <div style="font-size:11px;color:var(--muted);">Processed locally · Requires the free Tampermonkey browser scanner.</div>
+          </div>
+          <button id="capture-guide-toggle" class="chip" type="button" aria-expanded="true" title="Toggle scanner setup instructions">Hide guide</button>
+        </div>
+
+        <div id="capture-guide-card" class="cap-guide-card">
+          <div class="cap-guide-head">
+            <span class="cap-guide-title">First time? Install the Website Scanner (30s)</span>
+            <span class="pill sim">1-Click Setup</span>
+          </div>
+          <ol class="cap-guide-steps">
+            <li>Open our setup page to add <strong>Tampermonkey</strong> + the <strong>Component shelf</strong> script to your browser.</li>
+            <li>Visit any website, click the floating <strong>CS mascot</strong>, and choose <strong>Scroll &amp; Capture → Copy JSON</strong>.</li>
+            <li>Return here, click <strong>Paste Clipboard</strong> below, then click <strong>Import to Figma</strong>.</li>
+          </ol>
+          <div class="cap-guide-actions">
+            <a id="capture-setup-link" class="chip cap-btn-primary" href="https://aaryanbanskota.github.io/Component-shelf-/" target="_blank" rel="noopener noreferrer">Setup Scanner (1-Click) ↗</a>
+            <a id="capture-raw-script-link" class="chip" href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">Direct .user.js ↗</a>
+            <button id="capture-copy-setup-btn" class="chip" type="button">Copy Setup URL</button>
           </div>
         </div>
 

@@ -16,6 +16,7 @@ Component shelf is a Figma plugin and companion browser capture toolkit for inse
 
 - **792 Native Figma Components** (`src/plugin/builders`, `src/catalog`): Primitives, multi-part compositions, cards, charts, flows, mobile patterns, and full page sections with Light/Dark theme presets and ComponentSet variant support.
 - **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v1.0.0)**: Tampermonkey userscript that auto-scrolls pages, expands inner scrollers, normalizes OKLCH/linear/radial/conic gradients, converts WebP/AVIF & CSS masks/icon fonts to clean Figma-compatible assets, expands SVG `<use>` sprites, and exports JSON for Figma.
+- **1-Click Scanner Setup Site (`index.html`, `site/`)**: GitHub Pages companion site that auto-detects the user’s browser (Chrome, Edge, Firefox, Safari), links directly to Tampermonkey and one-click `.user.js` install, detects when the script is active, and lets users test-capture right on the page.
 - **AI Design Spec Export (`.md`)**: Distills colors, gradients, typography scales, spacing tokens, layout hierarchy, and clean media references into a compact Markdown file ready for Cursor, Antigravity, Claude, or v0.
 - **GitHub Lazy Cache Registry (`registry/`)**: Sharded component catalog (`30` components per JSON chunk) served from static CDN mirrors and cached persistently in `figma.clientStorage` batch by batch to avoid rate limits.
 - **Local Preview Workbench (`preview/`)**: Simulated Figma canvas and inspector UI running on Node so you can test component builders and captures locally in a browser.
@@ -23,6 +24,9 @@ Component shelf is a Figma plugin and companion browser capture toolkit for inse
 ## Project Structure
 
 ```text
+├── .nojekyll                               # Disables Jekyll processing for GitHub Pages
+├── index.html                              # GitHub Pages Website Capture setup & installer site
+├── site/                                   # Styles and browser detection logic for index.html
 ├── assets/logo.svg                         # Brand logo SVG
 ├── manifest.json                           # Figma plugin manifest
 ├── src/
@@ -72,9 +76,18 @@ node preview/server.mjs
 
 ## Using Website Capture (Tampermonkey)
 
-1. Install Tampermonkey and create a new script using [`scripts/component-shelf-capture.user.js`](scripts/component-shelf-capture.user.js).
-2. Open any website, click the floating mascot launcher, and run **Scroll & Snap Whole Site**.
-3. Copy or download the `.json` capture and paste/drop it into **Component shelf → Website** inside Figma (or copy the **AI Agent Spec (.md)** to rebuild the design in React/Tailwind).
+- **1-Click Setup Page (GitHub Pages):** Visit [`https://aaryanbanskota.github.io/Component-shelf-/`](https://aaryanbanskota.github.io/Component-shelf-/) (linked directly inside the Figma plugin's **Website** view).
+- **Direct Userscript Install:** Open [`scripts/component-shelf-capture.user.js`](https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js) with Tampermonkey installed and click **Install**.
+- **Capturing & Importing:**
+  1. Open any website, click the floating mascot launcher, and run **Scroll & Snap Whole Site**.
+  2. Copy or download the `.json` capture and paste/drop it into **Component shelf → Website** inside Figma (or copy the **AI Agent Spec (.md)** to rebuild the design in React/Tailwind).
+
+### Enabling GitHub Pages Hosting
+
+1. Open your GitHub repository **Settings → Pages**.
+2. Under **Build and deployment**, choose **Deploy from a branch**.
+3. Select branch **`main`** and folder **`/ (root)`**, then click **Save**.
+4. GitHub will deploy [`index.html`](index.html) live at `https://aaryanbanskota.github.io/Component-shelf-/`.
 
 ## License
 

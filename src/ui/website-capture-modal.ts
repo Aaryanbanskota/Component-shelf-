@@ -163,6 +163,11 @@ export function initWebsiteCaptureUI(opts: {
   const outlineList = document.getElementById('cap-outline-list')!
   const copySpecBtn = document.getElementById('capture-copy-spec-btn')
   const dlSpecBtn = document.getElementById('capture-dl-spec-btn')
+  const guideToggleBtn = document.getElementById('capture-guide-toggle')
+  const guideCard = document.getElementById('capture-guide-card')
+  const copySetupBtn = document.getElementById('capture-copy-setup-btn')
+  const SETUP_URL = 'https://aaryanbanskota.github.io/Component-shelf-/'
+  const GUIDE_STORAGE_KEY = 'cs_capture_guide_hidden'
   const warningsBox = document.getElementById('cap-warnings')!
   const progressWrap = document.getElementById('capture-progress-wrap')!
   const progressBar = document.getElementById('capture-progress-fill')!
@@ -176,6 +181,37 @@ export function initWebsiteCaptureUI(opts: {
   let currentOutcome: ParsedCaptureOutcome | null = null
   let importing = false
   let simulatedEnv = false
+
+  function syncGuideVisibility(hidden: boolean): void {
+    if (guideCard) guideCard.style.display = hidden ? 'none' : 'flex'
+    if (guideToggleBtn) {
+      guideToggleBtn.textContent = hidden ? 'Setup guide' : 'Hide guide'
+      guideToggleBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true')
+    }
+    try {
+      window.localStorage.setItem(GUIDE_STORAGE_KEY, hidden ? '1' : '0')
+    } catch {}
+  }
+
+  let initialGuideHidden = false
+  try {
+    initialGuideHidden = window.localStorage.getItem(GUIDE_STORAGE_KEY) === '1'
+  } catch {}
+  syncGuideVisibility(initialGuideHidden)
+
+  guideToggleBtn?.addEventListener('click', () => {
+    const isHidden = guideCard?.style.display === 'none'
+    syncGuideVisibility(!isHidden)
+  })
+
+  copySetupBtn?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(SETUP_URL)
+      statusLbl.textContent = 'Copied setup page link — open it in your browser'
+    } catch {
+      statusLbl.textContent = SETUP_URL
+    }
+  })
 
   function formatBytes(chars: number): string {
     if (chars < 1024) return `${chars} B`

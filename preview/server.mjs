@@ -64,6 +64,12 @@ watchDirs(path.join(rootDir, 'src'))
 
 const routes = {
   '/': path.join(__dirname, 'index.html'),
+  '/setup': path.join(rootDir, 'index.html'),
+  '/index.html': path.join(rootDir, 'index.html'),
+  '/site/styles.css': path.join(rootDir, 'site', 'styles.css'),
+  '/site/app.js': path.join(rootDir, 'site', 'app.js'),
+  '/assets/logo.svg': path.join(rootDir, 'assets', 'logo.svg'),
+  '/scripts/component-shelf-capture.user.js': path.join(rootDir, 'scripts', 'component-shelf-capture.user.js'),
   '/preview/figma-runtime.js': path.join(__dirname, 'figma-runtime.js'),
   '/preview/fig-ui-shim.js': path.join(__dirname, 'fig-ui-shim.js'),
   '/raw/code.js': path.join(rootDir, 'code.js'),
