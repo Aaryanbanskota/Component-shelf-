@@ -49,7 +49,7 @@
 
   const $ = (id) => document.getElementById(id)
 
-  // ───────────────── Preloader Screen (Bare Mascot + Bottom Black Bar) ─────────────────
+  // ───────────────── Preloader Screen ─────────────────
   const preloader = $('preloader')
   const preloaderFill = $('preloader-fill')
 
@@ -73,7 +73,7 @@
     const tick = (now) => {
       const elapsed = now - started
       const cap = pageLoaded ? 100 : 88
-      const target = Math.min(cap, Math.round((elapsed / 820) * 100))
+      const target = Math.min(cap, Math.round((elapsed / 800) * 100))
       pct = Math.max(pct, target)
 
       if (preloaderFill) preloaderFill.style.width = `${pct}%`
@@ -93,12 +93,20 @@
     requestAnimationFrame(tick)
   }
 
-  // ───────────────── Scroll Choreography Engine ─────────────────
+  // ───────────────── Reversible Scroll Choreography Engine ─────────────────
   const topbar = $('topbar')
   const heroTrack = $('hero')
   const heroImg = $('hero-bg-img')
   const showcaseTrack = $('showcase')
   const mascotDiagram = $('mascot-diagram')
+  const diagramLogo = $('diagram-logo')
+  const calloutNodes = [1, 2, 3, 4].map((idx) => ({
+    box: $(`g-box-${idx}`),
+    line: $(`c-line-${idx}`),
+    dot: $(`c-dot-${idx}`),
+    label: $(`c-label-${idx}`),
+  }))
+
   const reviewsTrack = $('testimonials')
   const reviewsStage = $('reviews-stage')
   const processTrack = $('workflow')
@@ -107,6 +115,14 @@
   const stepPills = Array.from(document.querySelectorAll('[data-pstep]'))
 
   let manualProcessLock = null
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v))
+  }
+
+  function seg(p, a, b) {
+    return clamp01((p - a) / Math.max(0.001, b - a))
+  }
 
   function navHeight() {
     return topbar ? topbar.offsetHeight : 64
@@ -117,7 +133,7 @@
     const rect = el.getBoundingClientRect()
     const navH = navHeight()
     const total = Math.max(1, el.offsetHeight - window.innerHeight)
-    return Math.max(0, Math.min(1, (-rect.top + navH) / total))
+    return clamp01((-rect.top + navH) / total)
   }
 
   function applyProcessStep(activeIdx) {
@@ -145,42 +161,72 @@
     })
   })
 
-  let maxDiagramStage = 0
-  function updateDiagramStage(stage) {
-    if (!mascotDiagram) return
-    if (stage > maxDiagramStage) maxDiagramStage = stage
-    mascotDiagram.setAttribute('data-stage', String(maxDiagramStage))
-  }
+  // Sequential callout windows so they animate 1->2->3->4 forward AND 4->3->2->1 smoothly backward!
+  const CALLOUT_WINDOWS = [
+    [0.06, 0.28],
+    [0.28, 0.50],
+    [0.50, 0.72],
+    [0.72, 0.94],
+  ]
 
   function onScrollFrame() {
     const navH = navHeight()
 
-    // 1) Hero artwork stays crisp & un-overzoomed (1.00 base -> subtle 1.04 as showcase curtain rises)
+    // 1) Hero artwork keeps natural face framing (subtle 1.00 -> 1.05 scroll drift)
     if (heroTrack && heroImg) {
       const pHero = trackProgress(heroTrack)
-      heroImg.style.setProperty('--hero-zoom', (1 + pHero * 0.04).toFixed(4))
+      heroImg.style.setProperty('--hero-zoom', (1 + pHero * 0.05).toFixed(4))
     }
 
-    // 2) Mascot Callouts: Staged reveal (1=logo -> 2=boxes -> 3=lines -> 4=labels)
-    if (showcaseTrack) {
+    // 2) Showcase Mascot Section: strictly reversible per-callout scrub progress!
+    if (showcaseTrack && mascotDiagram) {
       const rect = showcaseTrack.getBoundingClientRect()
-      const entered = rect.top < window.innerHeight * 0.78
-      if (entered) {
-        const pShow = trackProgress(showcaseTrack)
-        if (pShow >= 0.42) updateDiagramStage(4)
-        else if (pShow >= 0.25) updateDiagramStage(3)
-        else if (pShow >= 0.1) updateDiagramStage(2)
-        else updateDiagramStage(1)
+      const stickySpan = Math.max(1, showcaseTrack.offsetHeight - window.innerHeight)
+      // Only start advancing callouts once #showcase has risen near sticky lock; before that pShow === 0!
+      const pShow = clamp01((navH - rect.top) / stickySpan)
+
+      if (diagramLogo) {
+        const enterRatio = clamp01((window.innerHeight * 0.9 - rect.top) / (window.innerHeight * 0.45))
+        diagramLogo.style.opacity = enterRatio.toFixed(3)
+        diagramLogo.style.transform = `scale(${(0.86 + enterRatio * 0.14).toFixed(3)})`
       }
+
+      let activeStages = 0
+      CALLOUT_WINDOWS.forEach(([start, end], i) => {
+        const local = seg(pShow, start, end)
+        if (local > 0.05) activeStages = i + 1
+
+        const node = calloutNodes[i]
+        const boxT = seg(local, 0.0, 0.35)
+        const lineT = seg(local, 0.28, 0.75)
+        const dotT = seg(local, 0.68, 0.86)
+        const lblT = seg(local, 0.76, 1.0)
+
+        if (node.box) {
+          node.box.style.opacity = boxT.toFixed(3)
+          node.box.style.transform = `scale(${(0.5 + 0.5 * boxT).toFixed(3)})`
+        }
+        if (node.line) {
+          node.line.style.strokeDashoffset = (100 * (1 - lineT)).toFixed(2)
+        }
+        if (node.dot) {
+          node.dot.style.opacity = dotT.toFixed(3)
+          node.dot.style.transform = `scale(${(0.2 + 0.8 * dotT).toFixed(3)})`
+        }
+        if (node.label) {
+          node.label.style.opacity = lblT.toFixed(3)
+          node.label.style.transform = `translate3d(0, ${(12 * (1 - lblT)).toFixed(2)}px, 0)`
+        }
+      })
+      mascotDiagram.setAttribute('data-stage', String(activeStages))
     }
 
-    // 3) Reviews Stage: "What people say" appears ALONE first (rect.top > navH => pRev = 0 => cards hidden below 112vh!).
-    // Cards only start rising UP cleanly after the section has locked into sticky and user scrolls further down.
+    // 3) Reviews Stage: "What people say" shows ALONE first; cards rise UP as you keep scrolling
     if (reviewsTrack && reviewsStage) {
       const rect = reviewsTrack.getBoundingClientRect()
       const lockedScroll = Math.max(0, navH - rect.top)
       const travelDist = Math.max(1, reviewsTrack.offsetHeight - window.innerHeight)
-      const pRev = Math.max(0, Math.min(1, lockedScroll / travelDist))
+      const pRev = clamp01(lockedScroll / travelDist)
       reviewsStage.style.setProperty('--rev-p', pRev.toFixed(4))
     }
 
@@ -202,26 +248,65 @@
     })
   }
 
-  if (typeof IntersectionObserver !== 'undefined' && showcaseTrack) {
-    let played = false
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (played) return
-        if (entries.some((e) => e.isIntersecting)) {
-          played = true
-          updateDiagramStage(1)
-          window.setTimeout(() => updateDiagramStage(2), 340)
-          window.setTimeout(() => updateDiagramStage(3), 760)
-          window.setTimeout(() => updateDiagramStage(4), 1220)
-        }
-      },
-      { threshold: 0.22 }
-    )
-    io.observe(showcaseTrack)
-  }
-
   window.addEventListener('scroll', scheduleScrollUpdate, { passive: true })
   window.addEventListener('resize', scheduleScrollUpdate, { passive: true })
+
+  // ───────────────── Antigravity Particle Field for Action Banner ─────────────────
+  const particleCanvas = $('particle-canvas')
+  function initParticleCanvas() {
+    if (!particleCanvas || !particleCanvas.getContext) return
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const ctx = particleCanvas.getContext('2d')
+    let width = 0
+    let height = 0
+    let dots = []
+
+    function buildDots() {
+      width = particleCanvas.width = particleCanvas.offsetWidth || 960
+      height = particleCanvas.height = particleCanvas.offsetHeight || 380
+      dots = []
+      const count = 160
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2
+        const radius = 0.08 + Math.random() * 0.72
+        dots.push({
+          angle,
+          radius,
+          speed: 0.0008 + Math.random() * 0.0018,
+          len: 3 + Math.random() * 7,
+          alpha: 0.25 + Math.random() * 0.65,
+        })
+      }
+    }
+
+    function drawFrame() {
+      ctx.clearRect(0, 0, width, height)
+      const cx = width * 0.36
+      const cy = height * 0.48
+      const maxR = Math.max(width, height) * 0.65
+      for (const d of dots) {
+        if (!reduced) d.radius += d.speed
+        if (d.radius > 0.92) d.radius = 0.06
+        const r = d.radius * maxR
+        const x1 = cx + Math.cos(d.angle) * r
+        const y1 = cy + Math.sin(d.angle) * r
+        const x2 = cx + Math.cos(d.angle) * (r + d.len)
+        const y2 = cy + Math.sin(d.angle) * (r + d.len)
+        ctx.strokeStyle = `rgba(96, 165, 250, ${d.alpha * (0.3 + d.radius * 0.7)})`
+        ctx.lineWidth = 2
+        ctx.lineCap = 'round'
+        ctx.beginPath()
+        ctx.moveTo(x1, y1)
+        ctx.lineTo(x2, y2)
+        ctx.stroke()
+      }
+      if (!reduced) requestAnimationFrame(drawFrame)
+    }
+
+    buildDots()
+    window.addEventListener('resize', buildDots, { passive: true })
+    drawFrame()
+  }
 
   // ───────────────── Tampermonkey & Scanner Installer ─────────────────
   const statusBanner = $('status-banner')
@@ -380,7 +465,8 @@
   applyBrowserChoice(selectedBrowser)
   pingUserscript()
   runPreloader()
-  scheduleScrollUpdate()
+  initParticleCanvas()
+  onScrollFrame()
 
   window.setTimeout(() => {
     if (!pingUserscript()) markNeedsSetup()
