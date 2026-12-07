@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Component shelf</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128' fill='none'%3E%3Crect width='128' height='128' rx='28' fill='%23ffffff'/%3E%3Cpath d='M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102' stroke='%2309090b' stroke-width='8.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3Crect x='42' y='42' width='8.5' height='14.5' rx='4.25' transform='rotate(6 46 49)' fill='%2309090b'/%3E%3Crect x='65' y='42.5' width='8.5' height='14.5' rx='4.25' transform='rotate(-1 69 50)' fill='%2309090b'/%3E%3C/svg%3E" />
+  <script>
+    try {
+      window.localStorage.getItem('x')
+    } catch (e) {
+      const store = new Map()
+      Object.defineProperty(window, 'localStorage', {
+        value: {
+          getItem: (k) => (store.has(k) ? store.get(k) : null),
+          setItem: (k, v) => store.set(k, String(v)),
+          removeItem: (k) => store.delete(k),
+          clear: () => store.clear(),
+          key: (i) => Array.from(store.keys())[i] ?? null,
+          get length() { return store.size },
+        },
+        configurable: true,
+      })
+    }
+  </script>
+  <!--INJECT_CSS-->
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Browse View -->
+    <div id="browse-view" style="display:flex;flex-direction:column;height:100%;overflow:hidden;">
+      <header class="app-header">
+        <div class="header-top">
+          <div class="title-row title-brand">
+            <span class="app-mark" aria-hidden="true">
+              <svg viewBox="0 0 128 128" fill="none" aria-hidden="true">
+                <path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/>
+                <rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/>
+              </svg>
+            </span>
+            <h1 class="app-title">Component shelf</h1>
+            <span class="pill" id="count-pill">792</span>
+            <span class="pill" id="env-pill">Figma</span>
+          </div>
+          <div class="title-row header-actions">
+            <button class="icon-btn" id="registry-btn" type="button" title="GitHub Remote Registry & Lazy Cache" aria-label="GitHub Cache">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
+              <span class="btn-label">Cache</span>
+            </button>
+            <button class="icon-btn" id="open-capture-btn" type="button" title="Import Website Capture JSON" aria-label="Import Website">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2a9.5 9.5 0 0 1 2.4 6A9.5 9.5 0 0 1 8 14a9.5 9.5 0 0 1-2.4-6A9.5 9.5 0 0 1 8 2Z"/></svg>
+              <span class="btn-label">Website</span>
+            </button>
+            <button class="icon-btn" id="import-make-btn" type="button" title="Import a .make website archive" aria-label="Import .make file">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5 8 2.5l3 3"/><path d="M2.5 11v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
+              <span class="btn-label">.make</span>
+            </button>
+            <input id="make-file-input" type="file" accept=".make,.zip" style="display:none;" />
+            <button class="icon-btn" id="browse-theme-btn" type="button" title="Toggle component preview theme" aria-label="Toggle Light/Dark theme">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/></svg>
+            </button>
+            <button class="icon-btn" id="unsupported-btn" type="button" title="View unsupported/animation-only notes" aria-label="Unsupported notes">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5h.01"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-row">
+          <div class="search-wrap">
+            <span class="search-ico" aria-hidden="true">⌕</span>
+            <input id="search-input" type="search" placeholder="Search 792 components (charts, social, music, github, diagrams…)" />
+            <button id="clear-search" class="clear-btn" type="button" aria-label="Clear search">✕</button>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <select id="source-select" class="filter-select" aria-label="Filter by source"></select>
+          <select id="category-select" class="filter-select" aria-label="Filter by category"></select>
+        </div>
+
+        <div class="level-row" id="level-row">
+          <button class="chip active" type="button" data-level="all">All</button>
+          <button class="chip" type="button" data-level="primitive">Primitives</button>
+          <button class="chip" type="button" data-level="composition">Comps</button>
+          <button class="chip" type="button" data-level="template">Templates</button>
+        </div>
+      </header>
+
+      <main class="main-scroll" id="main-scroll">
+        <div id="error-banner" class="error-banner" style="display:none;">
+          <span id="error-text"></span>
+          <button id="error-close" class="quick-ins" type="button">Dismiss</button>
+        </div>
+
+        <div id="registry-panel" class="registry-card" style="display:none;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong style="font-size:12px;">GitHub Lazy Cache Registry</strong>
+            <div style="display:flex;align-items:center;gap:4px;">
+              <span id="registry-source-pill" class="pill sim">Local Shards</span>
+              <button class="chip" id="close-registry" type="button">Close</button>
+            </div>
+          </div>
+          <div id="registry-status-msg" style="font-size:11px;color:var(--muted);">Caches 30 components per batch persistently so GitHub never blocks users.</div>
+          <div class="registry-form">
+            <label class="ctrl-field" style="flex:2;">
+              <span>GitHub repo (owner/repo)</span>
+              <input id="registry-repo-input" type="text" placeholder="username/Component-shelf-source" />
+            </label>
+            <label class="ctrl-field" style="flex:1;">
+              <span>Branch</span>
+              <input id="registry-branch-input" type="text" value="main" />
+            </label>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button class="primary-cta" id="registry-fetch-btn" type="button" style="height:28px;font-size:11px;padding:0 12px;">Save &amp; Cache Next (+30)</button>
+            <button class="chip" id="registry-clear-btn" type="button">Clear Cache</button>
+          </div>
+        </div>
+
+        <div id="unsupported-panel" style="display:none;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong>Unsupported / Animation-Only Items</strong>
+            <button class="chip" id="close-unsupported" type="button">Close</button>
+          </div>
+          <div id="unsupported-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+
+        <div id="cards-grid" class="cards-grid"></div>
+
+        <div id="registry-more-bar" class="registry-more-bar" style="display:none;">
+          <span id="registry-more-text" style="font-size:11px;color:var(--muted);">Showing 30 cached of 792</span>
+          <button id="registry-more-btn" class="chip" type="button">Load Next Batch (+30)</button>
+        </div>
+
+        <div id="empty-state" class="empty-state" style="display:none;">
+          <div style="font-weight:600;color:var(--fg);margin-bottom:4px;">No matching components</div>
+          <div style="margin-bottom:10px;">Try another keyword or clear your active filters.</div>
+          <button id="reset-filters" class="quick-ins" type="button">Reset filters</button>
+        </div>
+      </main>
+    </div>
+
+    <!-- Detail & Preview View -->
+    <div id="detail-view" class="detail-view">
+      <div class="detail-topbar">
+        <div class="detail-nav-row">
+          <button id="back-btn" class="icon-btn back-btn" type="button" title="Back to all components" aria-label="Back to all components">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+            <span class="back-label">All</span>
+          </button>
+          <strong id="detail-title" class="detail-title">Component</strong>
+          <a id="detail-ref" class="icon-btn ref-link" href="https://ui.shadcn.com/" target="_blank" rel="noopener noreferrer" title="Open documentation reference" aria-label="Open reference">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5h4v4M13.5 2.5l-6 6M6.5 4H3.5a1 1 0 0 0-1 1v7.5a1 1 0 0 0 1 1H11a1 1 0 0 0 1-1V9.5"/></svg>
+          </a>
+        </div>
+        <div class="detail-badges-row">
+          <span id="detail-source" class="src-badge">Source</span>
+          <span id="detail-category" class="pill">Category</span>
+        </div>
+      </div>
+
+      <div class="detail-scroll">
+        <div class="stage-wrap">
+          <div class="stage-toolbar">
+            <div class="mode-tabs" id="preview-mode-tabs">
+              <button class="mode-tab active" type="button" data-mode="figma" title="Exact Figma Auto Layout preview">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><circle cx="11.25" cy="11.25" r="2.25"/></svg>
+                <span>Figma</span>
+              </button>
+              <button class="mode-tab" type="button" data-mode="interactive" title="Interactive state sandbox">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><polygon points="4.5,3 13,8 4.5,13"/></svg>
+                <span>Live</span>
+              </button>
+            </div>
+            <div class="stage-tools-right">
+              <div id="size-presets" class="preset-group" title="Responsive breakpoint widths">
+                <button class="chip" type="button" data-w="375" title="Mobile (375px)">375</button>
+                <button class="chip" type="button" data-w="768" title="Tablet (768px)">768</button>
+                <button class="chip" type="button" data-w="1280" title="Desktop (1280px)">1280</button>
+              </div>
+              <button class="icon-btn chip-ico active" id="fit-toggle-btn" type="button" title="Fit preview cleanly inside panel vs 1:1 scale">Fit</button>
+              <div id="theme-btns" class="preset-group">
+                <button class="icon-btn chip-ico" type="button" data-theme="Light" title="Light theme" aria-label="Light theme">☀</button>
+                <button class="icon-btn chip-ico" type="button" data-theme="Dark" title="Dark theme" aria-label="Dark theme">☾</button>
+              </div>
+            </div>
+          </div>
+          <div id="stage-canvas" class="stage-canvas">
+            <div id="stage-scale-box" class="stage-scale-box"></div>
+          </div>
+          <div id="live-controls-bar" class="live-controls-bar" style="display:none;"></div>
+          <div class="stage-log">
+            <span id="stage-log">Exact Figma preview</span>
+            <span id="stage-hint">Fits 100%</span>
+          </div>
+        </div>
+
+        <div class="controls-grid">
+          <div class="ctrl-field">
+            <label for="style-select">Visual Style</label>
+            <select id="style-select"></select>
+          </div>
+          <div class="ctrl-field">
+            <label for="variant-select">Variant</label>
+            <select id="variant-select"></select>
+          </div>
+          <div class="ctrl-field">
+            <label for="width-input">Frame width (320–1920 px)</label>
+            <input id="width-input" type="number" min="320" max="1920" value="400" />
+          </div>
+          <div class="ctrl-field">
+            <label for="label-input">Custom label</label>
+            <input id="label-input" type="text" maxlength="80" placeholder="Optional override (80 chars)" />
+          </div>
+          <div class="ctrl-field" id="acc-state-wrap">
+            <label for="acc-state-select">Disclosure state</label>
+            <select id="acc-state-select">
+              <option value="Expanded">Expanded</option>
+              <option value="Collapsed">Collapsed</option>
+            </select>
+          </div>
+          <div class="ctrl-field ctrl-check" id="variant-set-wrap">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--fg);">
+              <input id="variant-set-check" type="checkbox" />
+              <span>Insert all variants as ComponentSet</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="meta-card">
+          <div id="meta-desc" style="font-weight:500;"></div>
+          <div id="meta-responsive" style="color:var(--muted);"></div>
+          <div id="meta-source" style="color:var(--muted);"></div>
+          <div id="meta-limit" style="color:#d97706;display:none;"></div>
+          <div id="meta-related" style="display:none;flex-wrap:wrap;gap:6px;margin-top:4px;align-items:center;"></div>
+        </div>
+      </div>
+
+      <footer class="app-footer">
+        <span id="status-label" class="status-text">Ready</span>
+        <button id="insert-cta" class="primary-cta" type="button">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg>
+          <span id="insert-cta-label">Add to Figma</span>
+        </button>
+      </footer>
+    </div>
+
+    <!-- Website Capture Import View -->
+    <div id="capture-view" class="detail-view">
+      <div class="detail-topbar">
+        <div class="detail-nav-row">
+          <button id="capture-back-btn" class="icon-btn back-btn" type="button" title="Back to catalog" aria-label="Back to catalog">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+            <span class="back-label">All</span>
+          </button>
+          <strong class="detail-title">Import Website Capture</strong>
+          <button id="capture-erase-top-btn" class="chip" type="button" title="Erase current capture and paste another">Erase / New</button>
+        </div>
+      </div>
+
+      <div class="detail-scroll">
+        <div class="cap-hero-card">
+          <span class="app-mark" aria-hidden="true" style="width:28px;height:28px;border-radius:7px;">
+            <svg viewBox="0 0 128 128" fill="none" style="width:24px;height:24px;">
+              <path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/>
+              <rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/>
+            </svg>
+          </span>
+          <div style="min-width:0;flex:1;">
+            <div style="font-weight:600;font-size:12px;color:var(--fg);">Website Capture → Editable Figma</div>
+            <div style="font-size:11px;color:var(--muted);">Processed locally · Large JSONs stay in fast memory buffer (no UI freeze).</div>
+          </div>
+        </div>
+
+        <div id="capture-dropzone" class="capture-dropzone">
+          <div style="font-weight:600;color:var(--fg);">Drop .json capture file or paste from clipboard</div>
+          <div style="font-size:10.5px;color:var(--muted);">Contract: component-shelf-site-capture (v1 &amp; v2 · up to 60,000 nodes)</div>
+          <div class="cap-actions-grid">
+            <button id="capture-paste-btn" class="chip cap-btn-primary" type="button">Paste Clipboard</button>
+            <button id="capture-file-btn" class="chip" type="button">Choose .json File</button>
+            <button id="capture-sample-btn" class="chip" type="button">Load Sample</button>
+            <button id="capture-clear-btn" class="chip" type="button">Clear</button>
+          </div>
+          <input id="capture-file-input" type="file" accept=".json,application/json" style="display:none;" />
+        </div>
+
+        <div id="capture-memory-pill" class="cap-memory-banner" style="display:none;">
+          <span id="capture-memory-text">Large capture loaded in memory</span>
+          <button id="capture-memory-clear" class="chip" type="button" style="height:22px;padding:0 8px;font-size:10px;">Clear</button>
+        </div>
+
+        <div class="ctrl-field">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <label for="capture-json-input">Or paste / inspect JSON</label>
+            <button id="capture-validate-btn" class="chip" type="button">Validate JSON</button>
+          </div>
+          <textarea id="capture-json-input" class="capture-textarea" placeholder='Paste copied JSON here (large captures bypass DOM rendering automatically to prevent hangs)...'></textarea>
+        </div>
+
+        <div id="capture-errors" class="error-banner" style="display:none;flex-direction:column;align-items:flex-start;gap:4px;"></div>
+
+        <div id="capture-preview-card" class="meta-card" style="display:none;gap:8px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong id="cap-src-title" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Website</strong>
+            <span class="pill sim">Validated ✓</span>
+          </div>
+          <div id="cap-src-url" style="font-size:11px;color:var(--muted);word-break:break-all;"></div>
+          <div id="cap-stats-row" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+          <label id="cap-dpr-wrap" style="display:none;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--fg);">
+            <input id="capture-normalize-dpr" type="checkbox" checked />
+            <span id="cap-dpr-label">Normalize retina scale (÷DPR to 1× CSS px)</span>
+          </label>
+          <div id="cap-warnings" style="display:none;color:#d97706;font-size:11px;"></div>
+          <div style="font-size:10.5px;font-weight:600;color:var(--muted);">Layer preview outline</div>
+          <div id="cap-outline-list" class="cap-outline-box"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:2px;">
+            <button id="capture-copy-spec-btn" class="chip" type="button" title="Copy token-efficient Markdown design spec for any AI coding agent">Copy AI Design Spec (.md)</button>
+            <button id="capture-dl-spec-btn" class="chip" type="button" title="Download Markdown design spec for Cursor / Antigravity / Claude">Download AI Spec</button>
+          </div>
+        </div>
+
+        <div id="capture-progress-wrap" class="capture-progress-wrap" style="display:none;">
+          <div class="capture-progress-track">
+            <div id="capture-progress-fill" class="capture-progress-fill"></div>
+          </div>
+          <div id="capture-progress-text" style="font-size:11px;color:var(--muted);">Preparing import…</div>
+        </div>
+
+        <div id="capture-report-card" class="meta-card" style="display:none;gap:4px;border-color:#16a34a;"></div>
+      </div>
+
+      <footer class="app-footer">
+        <span id="capture-status-label" class="status-text">Paste or drop capture JSON</span>
+        <div style="display:flex;gap:6px;flex-shrink:0;">
+          <button id="capture-erase-footer-btn" class="icon-btn" type="button" title="Erase current capture">Erase</button>
+          <button id="capture-cancel-btn" class="icon-btn" type="button">Cancel</button>
+          <button id="capture-import-btn" class="primary-cta" type="button" disabled>Import to Figma</button>
+        </div>
+      </footer>
+    </div>
+  </div>
+  <!--INJECT_JS-->
+</body>
+</html>

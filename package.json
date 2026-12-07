@@ -1,0 +1,21 @@
+{
+  "name": "component-shelf-source",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json",
+    "build": "npm run typecheck && node scripts/build.mjs",
+    "test:capture": "node scripts/test-website-capture.mjs",
+    "preview": "node preview/server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.143.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Component shelf",
+  "id": "45facbb0-e289-4766-80f9-73f8ac3df71c",
+  "api": "1.0.0",
+  "main": "code.js",
+  "documentAccess": "dynamic-page",
+  "editorType": [
+    "figma"
+  ],
+  "isTool": true,
+  "relaunchButtons": [
+    {
+      "command": "45facbb0-e289-4766-80f9-73f8ac3df71c",
+      "name": "Component shelf"
+    }
+  ],
+  "ui": "ui.html",
+  "networkAccess": {
+    "allowedDomains": [
+      "https://*"
+    ],
+    "reasoning": "Fetches external HTTPS images referenced in user-supplied Website Capture JSON files when creating editable Figma image layers."
+  }
+}
