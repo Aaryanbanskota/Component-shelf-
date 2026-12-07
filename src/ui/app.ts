@@ -79,11 +79,18 @@ const DYNAMIC_ENTRIES: ComponentEntry[] = []
 const IMPORTED_SPECS = new Map<string, ImportedSiteSpec>()
 
 const registry = new GitHubLazyRegistry(CATALOG)
-const LOCAL_CACHE_KEY = 'cs:github-registry-cache-fallback'
+const LOCAL_CACHE_KEY = 'cs:github-registry-cache-fallback-v2'
 
 function getAllEntries(): ComponentEntry[] {
+  // When actively searching or filtering by source, search across cached + full catalog index seamlessly;
+  // when browsing categories normally, show cached category shards so fetching stays lazy & incremental.
+  const isTargetedLookup = state.query.trim().length > 0 || state.source !== 'all'
   const remoteOrCached = registry.getEntries()
-  const base = remoteOrCached.length > 0 ? remoteOrCached : CATALOG.slice(0, 30)
+  const base = isTargetedLookup
+    ? CATALOG
+    : remoteOrCached.length > 0
+      ? remoteOrCached
+      : CATALOG.slice(0, 30)
   return [...DYNAMIC_ENTRIES, ...base]
 }
 
@@ -115,6 +122,7 @@ const registryRepoInput = document.getElementById('registry-repo-input') as HTML
 const registryBranchInput = document.getElementById('registry-branch-input') as HTMLInputElement
 const registryFetchBtn = document.getElementById('registry-fetch-btn') as HTMLButtonElement
 const registryClearBtn = document.getElementById('registry-clear-btn')!
+const registryCategoryList = document.getElementById('registry-category-list')
 const registryMoreBar = document.getElementById('registry-more-bar')!
 const registryMoreText = document.getElementById('registry-more-text')!
 const registryMoreBtn = document.getElementById('registry-more-btn') as HTMLButtonElement
@@ -216,6 +224,7 @@ function renderFilters(): void {
     { id: 'all', label: `All sources (${CATALOG.length})` },
     { id: 'original', label: 'Original 23' },
     { id: 'shadcn', label: `shadcn/ui (${CATALOG.filter((e) => e.source === 'shadcn').length})` },
+    { id: 'reui', label: `ReUI (${CATALOG.filter((e) => e.source === 'reui').length})` },
     { id: 'chanhdai', label: `Chanh Dai (${CATALOG.filter((e) => e.source === 'chanhdai').length})` },
     { id: 'figcomponents', label: `Figcomponents (${CATALOG.filter((e) => e.source === 'figcomponents').length})` },
     { id: 'figmapaste', label: `Figmapaste (${CATALOG.filter((e) => e.source === 'figmapaste').length})` },
@@ -624,6 +633,11 @@ sourceSelect.addEventListener('change', () => {
 categorySelect.addEventListener('change', () => {
   state.category = categorySelect.value as AppState['category']
   renderGrid()
+  if (state.category !== 'all') {
+    void registry.ensureCategoryStarted(state.category, persistChunkBoth).then((added) => {
+      if (added > 0) renderGrid()
+    })
+  }
 })
 
 searchInput.addEventListener('input', () => {
@@ -830,12 +844,12 @@ openCaptureBtn.addEventListener('click', () => {
   websiteCaptureUI.open()
 })
 
-function persistChunkBoth(chunkIndex: number, items: ComponentEntry[]): void {
-  parent.postMessage({ pluginMessage: { type: 'registry-save-chunk', chunkIndex, items } }, '*')
+function persistChunkBoth(chunkKey: string, items: ComponentEntry[]): void {
+  parent.postMessage({ pluginMessage: { type: 'registry-save-chunk', chunkKey, items } }, '*')
   try {
     const raw = window.localStorage.getItem(LOCAL_CACHE_KEY)
     const saved = (raw ? JSON.parse(raw) : {}) as Partial<PersistedRegistryState>
-    const chunks = { ...(saved.chunks || {}), [String(chunkIndex)]: items }
+    const chunks = { ...(saved.chunks || {}), [chunkKey]: items }
     window.localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify({ ...saved, config: registry.getConfig(), chunks }))
   } catch {
     // ignore
@@ -848,23 +862,107 @@ function syncRegistryInputsFromConfig(): void {
   if (registryBranchInput) registryBranchInput.value = cfg.branch
 }
 
+function renderRegistryCategories(busy: boolean): void {
+  if (!registryCategoryList) return
+  const cats = registry.getCategoryProgress()
+  registryCategoryList.innerHTML = ''
+  for (const cp of cats) {
+    const row = document.createElement('div')
+    row.className = 'reg-cat-row'
+
+    const meta = document.createElement('div')
+    meta.className = 'reg-cat-meta'
+
+    const head = document.createElement('div')
+    head.className = 'reg-cat-head'
+    const name = document.createElement('span')
+    name.className = 'reg-cat-name'
+    name.textContent = cp.label
+    const count = document.createElement('span')
+    count.className = 'reg-cat-count'
+    count.textContent = `${cp.cached}/${cp.total}`
+    head.appendChild(name)
+    head.appendChild(count)
+
+    const track = document.createElement('div')
+    track.className = 'reg-cat-track'
+    const fill = document.createElement('div')
+    fill.className = 'reg-cat-fill'
+    const pct = cp.total > 0 ? Math.min(100, Math.round((cp.cached / cp.total) * 100)) : 0
+    fill.style.width = `${pct}%`
+    track.appendChild(fill)
+
+    meta.appendChild(head)
+    meta.appendChild(track)
+
+    const btns = document.createElement('div')
+    btns.className = 'reg-cat-btns'
+    const remaining = cp.cachedChunks < cp.totalChunks
+
+    const plusBtn = document.createElement('button')
+    plusBtn.type = 'button'
+    plusBtn.className = 'chip'
+    plusBtn.style.padding = '2px 7px'
+    plusBtn.style.fontSize = '10px'
+    plusBtn.disabled = busy || !remaining
+    plusBtn.textContent = remaining ? '+30' : 'Done'
+    plusBtn.addEventListener('click', async () => {
+      await fetchNextRegistryBatch(cp.category)
+    })
+
+    const allBtn = document.createElement('button')
+    allBtn.type = 'button'
+    allBtn.className = 'chip'
+    allBtn.style.padding = '2px 7px'
+    allBtn.style.fontSize = '10px'
+    allBtn.disabled = busy || !remaining
+    allBtn.textContent = 'All'
+    allBtn.title = `Fetch all remaining chunks in ${cp.label}`
+    allBtn.addEventListener('click', async () => {
+      updateRegistryUI()
+      await registry.fetchAllInCategory(cp.category, persistChunkBoth, () => {
+        renderGrid()
+      })
+      renderGrid()
+    })
+
+    btns.appendChild(plusBtn)
+    if (remaining && cp.totalChunks - cp.cachedChunks > 1) btns.appendChild(allBtn)
+
+    row.appendChild(meta)
+    row.appendChild(btns)
+    registryCategoryList.appendChild(row)
+  }
+}
+
 function updateRegistryUI(): void {
   const st = registry.getStatus()
   if (registrySourcePill) registrySourcePill.textContent = st.sourceLabel
   if (registryStatusMsg) registryStatusMsg.textContent = st.lastMessage
   if (registryFetchBtn) registryFetchBtn.disabled = st.busy
+  renderRegistryCategories(st.busy)
   if (registryMoreBar && registryMoreText && registryMoreBtn) {
-    const hasMore = registry.hasRemainingBatches()
+    const activeCat = state.category
+    const hasMore = registry.hasRemainingBatches(activeCat)
     registryMoreBar.style.display = hasMore ? 'flex' : 'none'
-    registryMoreText.textContent = `Cached ${st.cachedCount} of ${st.totalCount} (${st.cachedChunks}/${st.totalChunks} batches)`
+    if (activeCat !== 'all') {
+      const cp = registry.getCategoryProgress().find((x) => x.category === activeCat)
+      const catLabel = CATEGORIES.find((c) => c.id === activeCat)?.label || activeCat
+      registryMoreText.textContent = cp
+        ? `${catLabel}: ${cp.cached}/${cp.total} cached (${cp.cachedChunks}/${cp.totalChunks} batches)`
+        : `Cached ${st.cachedCount} of ${st.totalCount}`
+      registryMoreBtn.textContent = st.busy ? 'Caching…' : `Load +30 in ${catLabel}`
+    } else {
+      registryMoreText.textContent = `Cached ${st.cachedCount} of ${st.totalCount} (${st.cachedChunks}/${st.totalChunks} category batches)`
+      registryMoreBtn.textContent = st.busy ? 'Caching…' : 'Load Next Category Batch (+30)'
+    }
     registryMoreBtn.disabled = st.busy
-    registryMoreBtn.textContent = st.busy ? 'Caching…' : 'Load Next Batch (+30)'
   }
 }
 
-async function fetchNextRegistryBatch(): Promise<void> {
+async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.category): Promise<void> {
   updateRegistryUI()
-  await registry.fetchNextBatch(persistChunkBoth)
+  await registry.fetchNextBatch(persistChunkBoth, category)
   renderGrid()
 }
 
@@ -886,7 +984,7 @@ registryFetchBtn.addEventListener('click', async () => {
     remoteEnabled: true,
   })
   parent.postMessage({ pluginMessage: { type: 'registry-save-config', config: cfg } }, '*')
-  await fetchNextRegistryBatch()
+  await fetchNextRegistryBatch(state.category)
 })
 registryClearBtn.addEventListener('click', async () => {
   registry.clearCache()
@@ -896,13 +994,13 @@ registryClearBtn.addEventListener('click', async () => {
   renderGrid()
 })
 registryMoreBtn.addEventListener('click', () => {
-  void fetchNextRegistryBatch()
+  void fetchNextRegistryBatch(state.category)
 })
 mainScroll.addEventListener('scroll', () => {
-  if (registryPanel.style.display !== 'none' || !registry.hasRemainingBatches()) return
+  if (registryPanel.style.display !== 'none' || !registry.hasRemainingBatches(state.category)) return
   const remaining = mainScroll.scrollHeight - (mainScroll.scrollTop + mainScroll.clientHeight)
   if (remaining < 140) {
-    void fetchNextRegistryBatch()
+    void fetchNextRegistryBatch(state.category)
   }
 })
 

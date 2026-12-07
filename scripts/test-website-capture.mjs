@@ -524,31 +524,60 @@ assert.match(aiSpec, /## 2\. Extracted Design Tokens/)
 assert.match(aiSpec, /## 3\. Structural Layout Blueprint/)
 assert.equal(aiSpec.includes('data:image/'), false, 'AI Design Spec must omit raw base64 URIs to keep context compact')
 
-// 7. GitHub Lazy-Batch Registry & Persistent Cache tests
+// 7. GitHub Lazy Category-Wise Registry & Persistent Cache tests
 assert.equal(wc.sanitizeRepoSlug('https://github.com/aaryan/Component-shelf.git'), 'aaryan/Component-shelf')
-const dummyCatalog = Array.from({ length: 75 }, (_, i) => ({
-  id: `comp-${i}`,
-  name: `Comp ${i}`,
-  category: 'buttons',
-  source: 'shadcn',
-  level: 'primitive',
-  description: 'desc',
-  variants: ['Default'],
-  defaultVariant: 'Default',
-  defaultWidth: 360,
-  referenceUrl: 'https://example.com',
-  responsiveNotes: '',
-}))
+const dummyCatalog = [
+  ...Array.from({ length: 45 }, (_, i) => ({
+    id: `act-${i}`,
+    name: `Action ${i}`,
+    category: 'actions',
+    source: 'reui',
+    level: 'primitive',
+    description: 'desc',
+    variants: ['Default'],
+    defaultVariant: 'Default',
+    defaultWidth: 260,
+    referenceUrl: 'https://example.com',
+    responsiveNotes: '',
+  })),
+  ...Array.from({ length: 40 }, (_, i) => ({
+    id: `dat-${i}`,
+    name: `Data ${i}`,
+    category: 'data',
+    source: 'reui',
+    level: 'composition',
+    description: 'desc',
+    variants: ['Default'],
+    defaultVariant: 'Default',
+    defaultWidth: 680,
+    referenceUrl: 'https://example.com',
+    responsiveNotes: '',
+  })),
+]
 const persistedWrites = []
 const reg = new wc.GitHubLazyRegistry(dummyCatalog)
-await reg.ensureInitialBatch((idx, items) => persistedWrites.push({ idx, len: items.length }))
-assert.equal(reg.getEntries().length, 30, 'Initial batch must cache only 30 components, not all 75')
-assert.equal(persistedWrites.length, 1)
-await reg.ensureInitialBatch((idx, items) => persistedWrites.push({ idx, len: items.length }))
-assert.equal(persistedWrites.length, 1, 'Already-cached initial batch must never be re-fetched')
-await reg.fetchNextBatch((idx, items) => persistedWrites.push({ idx, len: items.length }))
-assert.equal(reg.getEntries().length, 60, 'Second batch appends +30 cached components incrementally')
-assert.equal(reg.hasRemainingBatches(), true)
+reg.updateConfig({ remoteEnabled: false })
+await reg.ensureInitialBatch((key, items) => persistedWrites.push({ key, len: items.length }))
+assert.equal(reg.getEntries().length, 30, 'Initial starter batch must cache only 30 components')
+assert.equal(persistedWrites[0].key, 'actions:0')
+
+// Fetching 'data' strictly pulls ONLY 'data' components, never mixing other categories!
+const addedData = await reg.fetchNextBatch((key, items) => persistedWrites.push({ key, len: items.length }), 'data')
+assert.equal(addedData, 30)
+assert.equal(persistedWrites[1].key, 'data:0')
+const dataProg = reg.getCategoryProgress().find((c) => c.category === 'data')
+assert.equal(dataProg.cached, 30)
+assert.equal(dataProg.total, 40)
+assert.equal(reg.hasRemainingBatches('data'), true)
+
+// Duplicate re-ensure must not re-fetch cached category
+const noMore = await reg.ensureCategoryStarted('data', (key, items) => persistedWrites.push({ key, len: items.length }))
+assert.equal(noMore, 0, 'Already-cached category batch 0 must not be re-fetched')
+
+// Fetch remaining in 'data'
+await reg.fetchAllInCategory('data', (key, items) => persistedWrites.push({ key, len: items.length }))
+assert.equal(reg.hasRemainingBatches('data'), false, 'All data category chunks should now be cached')
+assert.equal(reg.hasRemainingBatches('actions'), true, 'Other categories remain lazily uncached until requested')
 
 // 8. Validate Studio Light v1.0.0 Tampermonkey script syntax, branding & accuracy features
 const userscript = fs.readFileSync(path.join(rootDir, 'scripts/component-shelf-capture.user.js'), 'utf8')

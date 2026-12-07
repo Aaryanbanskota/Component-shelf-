@@ -1,6 +1,7 @@
 import { CategoryInfo, ComponentEntry, SourceId, SourceInfo } from './types'
 import { EXISTING_23 } from './existing'
 import { SHADCN_IMPORTED } from './shadcn'
+import { REUI_IMPORTED } from './reui'
 import { CHANDAI_IMPORTED } from './chanhdai'
 import { DESIGN_KITS_IMPORTED } from './design-kits'
 import { FRAMER_IMPORTED } from './framer'
@@ -32,6 +33,7 @@ export * from './search'
 export {
   EXISTING_23,
   SHADCN_IMPORTED,
+  REUI_IMPORTED,
   CHANDAI_IMPORTED,
   DESIGN_KITS_IMPORTED,
   FRAMER_IMPORTED,
@@ -74,6 +76,13 @@ export const SOURCES: Record<SourceId, SourceInfo> = {
     url: 'https://ui.shadcn.com/',
     license: 'MIT License (© shadcn)',
     attribution: 'Editable Figma design recreations inspired by ui.shadcn.com',
+  },
+  reui: {
+    id: 'reui',
+    label: 'ReUI',
+    url: 'https://reui.io/components',
+    license: 'MIT License (© Keenthemes Inc)',
+    attribution: 'Editable Figma design recreations inspired by github.com/keenthemes/reui',
   },
   chanhdai: {
     id: 'chanhdai',
@@ -127,6 +136,7 @@ export const CATEGORIES: CategoryInfo[] = [
 export const CATALOG: ComponentEntry[] = [
   ...EXISTING_23,
   ...SHADCN_IMPORTED,
+  ...REUI_IMPORTED,
   ...CHANDAI_IMPORTED,
   ...DESIGN_KITS_IMPORTED,
   ...FRAMER_IMPORTED,

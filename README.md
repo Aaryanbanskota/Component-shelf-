@@ -14,11 +14,11 @@ Component shelf is a Figma plugin and companion browser capture toolkit for inse
 
 ## What’s Included
 
-- **792 Native Figma Components** (`src/plugin/builders`, `src/catalog`): Primitives, multi-part compositions, cards, charts, flows, mobile patterns, and full page sections with Light/Dark theme presets and ComponentSet variant support.
+- **1,975 Native Figma Components** (`src/plugin/builders`, `src/catalog`): Includes the core Component shelf & shadcn/ui library (`792` components) plus `1,183` unique, deduplicated compositions from [keenthemes/reui](https://github.com/keenthemes/reui) (`MIT License`, buttons, button-groups, data grids, gantt, kanban, filters, steppers, traces, forms, overlays, charts, calendars, and more) with Light/Dark theme presets and ComponentSet variant support.
 - **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v1.0.0)**: Tampermonkey userscript that auto-scrolls pages, expands inner scrollers, normalizes OKLCH/linear/radial/conic gradients, converts WebP/AVIF & CSS masks/icon fonts to clean Figma-compatible assets, expands SVG `<use>` sprites, and exports JSON for Figma.
 - **1-Click Scanner Setup Site (`index.html`, `site/`)**: GitHub Pages companion site that auto-detects the user’s browser (Chrome, Edge, Firefox, Safari), links directly to Tampermonkey and one-click `.user.js` install, detects when the script is active, and lets users test-capture right on the page.
 - **AI Design Spec Export (`.md`)**: Distills colors, gradients, typography scales, spacing tokens, layout hierarchy, and clean media references into a compact Markdown file ready for Cursor, Antigravity, Claude, or v0.
-- **GitHub Lazy Cache Registry (`registry/`)**: Sharded component catalog (`30` components per JSON chunk) served from static CDN mirrors and cached persistently in `figma.clientStorage` batch by batch to avoid rate limits.
+- **Category-Wise GitHub Lazy Cache (`registry/`)**: Sharded by category (`registry/categories/<category>/chunk-XX.json`, `30` components/chunk) and served from static CDN mirrors (`jsDelivr` + `raw.githubusercontent.com`) so users fetch & cache exactly the categories they need in `figma.clientStorage` without rate limits.
 - **Local Preview Workbench (`preview/`)**: Simulated Figma canvas and inspector UI running on Node so you can test component builders and captures locally in a browser.
 
 ## Project Structure
@@ -36,14 +36,14 @@ Component shelf is a Figma plugin and companion browser capture toolkit for inse
 │   ├── ui/                                 # Plugin UI, filters, website capture & .make importer
 │   └── websiteCapture/                     # Validator, CSS/gradient/shadow mappers, Figma node builder & AI spec
 ├── registry/
-│   ├── index.json                          # Registry manifest & chunk hashes
-│   └── chunks/                             # Sharded catalog batches (30 items/file)
+│   ├── index.json                          # Category-wise registry manifest & chunk hashes
+│   └── categories/                         # Sharded per-category batches (30 items/file)
 ├── scripts/
 │   ├── build.mjs                           # Builds code.js, ui.html, and registry chunks
 │   ├── component-shelf-capture.user.js     # Tampermonkey capture script (v1.0.0)
-│   ├── export-registry.mjs                 # Generates registry/ chunks
-│   ├── test-website-capture.mjs            # Capture & registry unit/integration tests
-│   └── verify-all.mjs                      # Verifies all 792 catalog entries & Figma builds
+│   ├── export-registry.mjs                 # Generates category-sharded registry/ chunks
+│   ├── test-website-capture.mjs            # Capture & category-wise registry tests
+│   └── verify-all.mjs                      # Verifies all 1,975 catalog entries & Figma builds
 └── preview/                                # Browser Figma preview server & runtime
 ```
 

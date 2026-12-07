@@ -8,6 +8,7 @@ import { buildExtendedFamilies } from '../plugin/builders/extended-families'
 import { buildFamilyComponent } from '../plugin/builders/families'
 import { buildFramer } from '../plugin/builders/framer'
 import { buildPackComponent } from '../plugin/builders/pack-builder'
+import { buildReui } from '../plugin/builders/reui'
 import { buildShadcn } from '../plugin/builders/shadcn'
 import { ImportedSiteSpec, buildFullSites, buildImportedMakeSite } from '../plugin/builders/sites'
 import { getTokens, resolveStyleForItem } from '../plugin/figma-helpers'
@@ -259,6 +260,7 @@ function buildVirtualVariantNode(params: InsertParams): VirtualNode {
       buildFramer(compNode, params, tokens) ||
       buildFullSites(compNode, params, tokens) ||
       buildPackComponent(compNode, params, tokens) ||
+      buildReui(compNode, params, tokens) ||
       buildFamilyComponent(compNode, params, tokens) ||
       buildExtendedFamilies(compNode, params, tokens) ||
       buildCreativeDevtoolsAssets(compNode, params, tokens)

@@ -1,6 +1,7 @@
 export type SourceId =
   | 'core'
   | 'shadcn'
+  | 'reui'
   | 'chanhdai'
   | 'figcomponents'
   | 'figmapaste'

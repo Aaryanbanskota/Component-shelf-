@@ -40,7 +40,7 @@
               </svg>
             </span>
             <h1 class="app-title">Component shelf</h1>
-            <span class="pill" id="count-pill">792</span>
+            <span class="pill" id="count-pill">1975</span>
             <span class="pill" id="env-pill">Figma</span>
           </div>
           <div class="title-row header-actions">
@@ -69,7 +69,7 @@
         <div class="search-row">
           <div class="search-wrap">
             <span class="search-ico" aria-hidden="true">⌕</span>
-            <input id="search-input" type="search" placeholder="Search 792 components (charts, social, music, github, diagrams…)" />
+            <input id="search-input" type="search" placeholder="Search 1,975 components (ReUI grids, gantt, filters, shadcn, trace…)" />
             <button id="clear-search" class="clear-btn" type="button" aria-label="Clear search">✕</button>
           </div>
         </div>
@@ -95,25 +95,26 @@
 
         <div id="registry-panel" class="registry-card" style="display:none;margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <strong style="font-size:12px;">GitHub Lazy Cache Registry</strong>
+            <strong style="font-size:12px;">GitHub Category-Wise Cache</strong>
             <div style="display:flex;align-items:center;gap:4px;">
               <span id="registry-source-pill" class="pill sim">Local Shards</span>
               <button class="chip" id="close-registry" type="button">Close</button>
             </div>
           </div>
-          <div id="registry-status-msg" style="font-size:11px;color:var(--muted);">Caches 30 components per batch persistently so GitHub never blocks users.</div>
+          <div id="registry-status-msg" style="font-size:11px;color:var(--muted);">Fetch 30 components at a time per category from GitHub &amp; cache persistently.</div>
           <div class="registry-form">
             <label class="ctrl-field" style="flex:2;">
               <span>GitHub repo (owner/repo)</span>
-              <input id="registry-repo-input" type="text" placeholder="username/Component-shelf-source" />
+              <input id="registry-repo-input" type="text" placeholder="Aaryanbanskota/Component-shelf-" />
             </label>
             <label class="ctrl-field" style="flex:1;">
               <span>Branch</span>
               <input id="registry-branch-input" type="text" value="main" />
             </label>
           </div>
+          <div id="registry-category-list" class="registry-cat-list"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button class="primary-cta" id="registry-fetch-btn" type="button" style="height:28px;font-size:11px;padding:0 12px;">Save &amp; Cache Next (+30)</button>
+            <button class="primary-cta" id="registry-fetch-btn" type="button" style="height:28px;font-size:11px;padding:0 12px;">Save Config &amp; Fetch Selected</button>
             <button class="chip" id="registry-clear-btn" type="button">Clear Cache</button>
           </div>
         </div>

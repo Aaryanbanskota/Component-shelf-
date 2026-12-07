@@ -8,6 +8,7 @@ import { buildExtendedFamilies } from './builders/extended-families'
 import { buildFamilyComponent } from './builders/families'
 import { buildFramer } from './builders/framer'
 import { buildPackComponent } from './builders/pack-builder'
+import { buildReui } from './builders/reui'
 import { buildShadcn } from './builders/shadcn'
 import { ImportedSiteSpec, buildFullSites, buildImportedMakeSite } from './builders/sites'
 import { getTokens, resolveStyleForItem } from './figma-helpers'
@@ -106,6 +107,7 @@ function buildComponentNode(p: InsertParams, nameOverride?: string): ComponentNo
       buildFramer(root, p, tokens) ||
       buildFullSites(root, p, tokens) ||
       buildPackComponent(root, p, tokens) ||
+      buildReui(root, p, tokens) ||
       buildFamilyComponent(root, p, tokens) ||
       buildExtendedFamilies(root, p, tokens) ||
       buildCreativeDevtoolsAssets(root, p, tokens)
@@ -180,7 +182,7 @@ html = html.includes('</head>') ? html.replace('</head>', `${bootScript}</head>`
 figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME })
 figma.showUI(html, { width: 380, height: 600, themeColors: true })
 
-const REGISTRY_STORAGE_KEY = TOOL_ID + ':github-registry-cache-v1'
+const REGISTRY_STORAGE_KEY = TOOL_ID + ':github-registry-cache-v2'
 
 figma.ui.onmessage = async (msg: {
   type: string
@@ -189,6 +191,7 @@ figma.ui.onmessage = async (msg: {
   params?: InsertParams
   payload?: SiteCapturePayload
   options?: CaptureImportOptions
+  chunkKey?: string | number
   chunkIndex?: number
   items?: unknown[]
   config?: { repo?: string; branch?: string; batchSize?: number; remoteEnabled?: boolean }
@@ -211,15 +214,16 @@ figma.ui.onmessage = async (msg: {
     return
   }
 
-  if (msg.type === 'registry-save-chunk' && typeof msg.chunkIndex === 'number' && Array.isArray(msg.items)) {
+  const saveKey = msg.chunkKey !== undefined ? String(msg.chunkKey) : msg.chunkIndex !== undefined ? String(msg.chunkIndex) : null
+  if (msg.type === 'registry-save-chunk' && saveKey && Array.isArray(msg.items)) {
     try {
       const prev = ((await figma.clientStorage?.getAsync(REGISTRY_STORAGE_KEY)) as Record<string, unknown>) || {}
       const chunks = (prev.chunks as Record<string, unknown>) || {}
-      chunks[String(msg.chunkIndex)] = msg.items
-      const cachedChunkIds = Object.keys(chunks).map(Number).filter(Number.isInteger)
+      chunks[saveKey] = msg.items
+      const cachedChunkKeys = Object.keys(chunks)
       await figma.clientStorage?.setAsync(REGISTRY_STORAGE_KEY, {
         ...prev,
-        cachedChunkIds,
+        cachedChunkKeys,
         chunks,
       })
     } catch {
