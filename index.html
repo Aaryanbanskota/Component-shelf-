@@ -3,20 +3,43 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Component shelf — Website Capture Scanner Setup</title>
-  <meta name="description" content="Install Tampermonkey and the Component shelf Website Capture userscript in one click to turn any live website into editable Figma layers or AI design specs." />
+  <title>Component shelf — The Web Reimagined.</title>
+  <meta name="description" content="Convert any live website into editable Figma Auto Layout layers and browse 1,975+ components. Install Tampermonkey and the Component shelf capture script in one click." />
   <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./site/styles.css" />
 </head>
-<body>
-  <header class="topbar">
+<body class="is-loading">
+  <!-- Preloader Screen (Middle Logo + Black Progress Bar) -->
+  <div id="preloader" class="preloader" role="status" aria-live="polite" aria-label="Loading Component shelf">
+    <div class="preloader-inner">
+      <div class="preloader-logo">
+        <img src="./assets/logo.svg" alt="Component shelf logo" width="72" height="72" />
+      </div>
+      <div class="preloader-track" aria-hidden="true">
+        <div id="preloader-fill" class="preloader-fill"></div>
+      </div>
+      <div class="preloader-meta">
+        <span>Component shelf</span>
+        <span id="preloader-pct" class="preloader-pct">0%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Stuck Top Navigation Bar -->
+  <header class="topbar" id="topbar">
     <div class="container topbar-inner">
-      <a class="brand" href="#top">
+      <a class="brand" href="#hero">
         <span class="brand-mark" aria-hidden="true">
-          <img src="./assets/logo.svg" alt="" width="28" height="28" />
+          <img src="./assets/logo.svg" alt="" width="26" height="26" />
         </span>
         <span class="brand-name">Component shelf</span>
-        <span class="badge">Website Capture v1.0.0</span>
+        <span id="nav-scanner-pill" class="nav-pill" title="Website Capture Scanner Status">
+          <span class="nav-pill-dot" aria-hidden="true"></span>
+          <span id="nav-scanner-text">Scanner</span>
+        </span>
       </a>
       <nav class="nav-links" aria-label="Primary navigation">
         <a href="#install">Setup</a>
@@ -27,226 +50,378 @@
     </div>
   </header>
 
-  <main id="top">
-    <!-- Hero & Live Status -->
-    <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <div id="status-banner" class="status-pill status-checking" role="status" aria-live="polite">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="status-text">Checking if Component shelf Scanner is active in this browser…</span>
+  <main id="top" class="curtain-stack">
+    <!-- SECTION 1: Hero Curtain (Stag background zoomed to fit + "The Web Reimagined." + "GET ↗ Started") -->
+    <section id="hero" class="hero-track">
+      <div class="hero-sticky">
+        <div class="hero-bg-wrap" aria-hidden="true">
+          <img id="hero-bg-img" class="hero-bg-img" src="./assets/hero-stag.jpg" alt="" />
+          <div class="hero-scrim"></div>
+        </div>
+        <div class="container hero-stage">
+          <div class="hero-top-copy">
+            <div id="status-banner" class="status-pill status-checking" role="status" aria-live="polite">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="status-text">Checking if Component shelf Scanner is active…</span>
+            </div>
+            <h1 class="hero-title">
+              <span>The Web</span>
+              <span>Reimagined.</span>
+            </h1>
           </div>
-          <h1>Capture any website straight into editable Figma layers.</h1>
-          <p class="hero-sub">
-            The Component shelf Figma plugin imports live pages cleanly — text stays editable text, flex layouts map to Auto Layout, SVGs stay vector, and AI Design Specs copy in one click. All you need is Tampermonkey + our free capture script.
-          </p>
-          <div class="hero-cta-row">
+
+          <div class="hero-bottom-bar">
+            <p class="hero-sub">
+              1,975+ editable Figma components &amp; 1-click website capture. Turn any live page into Auto Layout frames or AI design specs locally.
+            </p>
+            <a href="#install" id="hero-get-started" class="hero-cta-giant">
+              <span class="cta-row-top">GET <span class="cta-arrow" aria-hidden="true">↗</span></span>
+              <span class="cta-row-bottom">Started</span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: Curtain Rising Over Hero — Animated Mascot -> Boxes -> Drawn Lines -> Text -->
+    <section id="showcase" class="showcase-track" aria-label="Component shelf capabilities">
+      <div class="curtain-card showcase-sticky">
+        <div class="container showcase-inner">
+          <div id="mascot-diagram" class="mascot-diagram" data-stage="0">
+            <!-- Vector Callout Connectors (animates stroke-dashoffset) -->
+            <svg class="callout-svg" viewBox="0 0 800 460" fill="none" aria-hidden="true">
+              <!-- Top-left branch -->
+              <polyline class="c-line c-line-1" pathLength="100" points="376,126 358,72 286,74" />
+              <circle class="c-dot c-dot-1" cx="286" cy="74" r="7" />
+
+              <!-- Middle-right branch -->
+              <polyline class="c-line c-line-2" pathLength="100" points="502,196 574,196 598,166" />
+              <circle class="c-dot c-dot-2" cx="598" cy="166" r="7" />
+
+              <!-- Bottom-left branch -->
+              <polyline class="c-line c-line-3" pathLength="100" points="292,282 222,290 212,332" />
+              <circle class="c-dot c-dot-3" cx="212" cy="332" r="7" />
+
+              <!-- Bottom-right branch -->
+              <polyline class="c-line c-line-4" pathLength="100" points="424,316 492,316 520,334" />
+              <circle class="c-dot c-dot-4" cx="520" cy="334" r="7" />
+            </svg>
+
+            <!-- Center Mascot Mark -->
+            <div class="diagram-logo">
+              <img src="./assets/logo.svg" alt="Component shelf mascot mark" width="250" height="250" />
+            </div>
+
+            <!-- Step 2: 4 Gradient Pixel Boxes -->
+            <div class="g-box g-box-1" aria-hidden="true"></div>
+            <div class="g-box g-box-2" aria-hidden="true"></div>
+            <div class="g-box g-box-3" aria-hidden="true"></div>
+            <div class="g-box g-box-4" aria-hidden="true"></div>
+
+            <!-- Step 4: Crisp Callout Labels -->
+            <div class="c-label c-label-1">Web to design converter</div>
+            <div class="c-label c-label-2">Ready to use UI</div>
+            <div class="c-label c-label-3">All designs are editable</div>
+            <div class="c-label c-label-4">1,900+ components</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 3: Frozen Center "What people say" + Upward Scrolling Review Cards -->
+    <section id="testimonials" class="reviews-track" aria-label="What people say">
+      <div class="curtain-card reviews-sticky">
+        <h2 class="reviews-center-title">What people say</h2>
+
+        <div id="reviews-stage" class="reviews-stage">
+          <article class="review-card r-card-1">
+            <div class="review-head">
+              <span class="review-avatar" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#eab308"/><circle cx="20" cy="16" r="7" fill="#18181b"/><path d="M9 36c2-7 20-7 22 0" fill="#2563eb"/><circle cx="17.5" cy="15.5" r="1.2" fill="#fff"/><circle cx="22.5" cy="15.5" r="1.2" fill="#fff"/></svg>
+              </span>
+              <div>
+                <strong>akash</strong>
+                <span>Product Designer</span>
+              </div>
+            </div>
+            <p>best plugin i ever used in my life</p>
+          </article>
+
+          <article class="review-card r-card-2">
+            <div class="review-head">
+              <span class="review-avatar" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#c084fc"/><circle cx="20" cy="16" r="7" fill="#fde68a"/><path d="M9 36c2-7 20-7 22 0" fill="#09090b"/><path d="M13 13c3-4 11-4 14 0" stroke="#09090b" stroke-width="3" fill="none"/></svg>
+              </span>
+              <div>
+                <strong>maya lin</strong>
+                <span>Design Engineer</span>
+              </div>
+            </div>
+            <p>Captured a whole SaaS landing page into clean Auto Layout in ten seconds.</p>
+          </article>
+
+          <article class="review-card r-card-3">
+            <div class="review-head">
+              <span class="review-avatar" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#38bdf8"/><circle cx="20" cy="16" r="7" fill="#78350f"/><path d="M9 36c2-7 20-7 22 0" fill="#1e293b"/></svg>
+              </span>
+              <div>
+                <strong>rohan k.</strong>
+                <span>UI Systems Lead</span>
+              </div>
+            </div>
+            <p>1,900+ components fetched lazily by category — Figma never lags once.</p>
+          </article>
+
+          <article class="review-card r-card-4">
+            <div class="review-head">
+              <span class="review-avatar" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#4ade80"/><circle cx="20" cy="16" r="7" fill="#fed7aa"/><path d="M9 36c2-7 20-7 22 0" fill="#0f172a"/></svg>
+              </span>
+              <div>
+                <strong>elena novak</strong>
+                <span>Frontend Architect</span>
+              </div>
+            </div>
+            <p>The AI Design Spec .md output lets my coding agent clone any site layout cleanly.</p>
+          </article>
+
+          <article class="review-card r-card-5">
+            <div class="review-head">
+              <span class="review-avatar" aria-hidden="true">
+                <svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="20" fill="#fb7185"/><circle cx="20" cy="16" r="7" fill="#27272a"/><path d="M9 36c2-7 20-7 22 0" fill="#fafafa"/></svg>
+              </span>
+              <div>
+                <strong>devon p.</strong>
+                <span>Indie Founder</span>
+              </div>
+            </div>
+            <p>Every SVG, gradient, and button comes in editable. Saves our studio hours every week.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 4: Rising Black Frame — Locked "From a site to Design" + Cycling Steps 01 -> 02 -> 03 -->
+    <section id="workflow" class="process-track" aria-label="From a site to Design">
+      <div class="curtain-card dark-curtain process-sticky">
+        <div class="container process-inner">
+          <div class="process-header-row">
+            <h2 class="process-locked-title">From a site to Design</h2>
+            <div class="process-counter" aria-label="Workflow steps">
+              <button class="p-step-pill active" type="button" data-pstep="0">01</button>
+              <button class="p-step-pill" type="button" data-pstep="1">02</button>
+              <button class="p-step-pill" type="button" data-pstep="2">03</button>
+            </div>
+          </div>
+
+          <div class="process-stage-grid">
+            <!-- Left Side Sliding Text Slides -->
+            <div class="process-copy-viewport">
+              <article class="process-copy-slide is-active" data-pstep-copy="0">
+                <span class="p-num">01</span>
+                <h3>Visit any website</h3>
+                <p>Look for the small floating Component shelf mascot in the bottom-right corner. Click it to open the Studio Light capture popover.</p>
+              </article>
+
+              <article class="process-copy-slide" data-pstep-copy="1">
+                <span class="p-num">02</span>
+                <h3>Scroll &amp; Capture</h3>
+                <p>Choose Scroll &amp; Capture to trigger lazy images and reveal hidden sections automatically, then copy JSON or the compact AI Spec (.md).</p>
+              </article>
+
+              <article class="process-copy-slide" data-pstep-copy="2">
+                <span class="p-num">03</span>
+                <h3>Paste in Figma</h3>
+                <p>Open the Component shelf Figma plugin, click Website → Paste Clipboard → Import to Figma. All layers stay editable Auto Layout and zoom right into view.</p>
+              </article>
+            </div>
+
+            <!-- Right Side Sliding Visual Cards -->
+            <div class="process-visual-viewport">
+              <div class="process-vis-slide is-active" data-pstep-vis="0">
+                <div class="dark-mascot-tile">
+                  <img src="./assets/logo.svg" alt="Floating Component shelf mascot button" width="128" height="128" />
+                </div>
+              </div>
+
+              <div class="process-vis-slide" data-pstep-vis="1">
+                <div class="dark-capture-card">
+                  <div class="dc-head">
+                    <img src="./assets/logo.svg" alt="" width="24" height="24" />
+                    <div>
+                      <strong>Component shelf</strong>
+                      <span>Studio Light · v1.0.0</span>
+                    </div>
+                    <span class="dc-badge">100%</span>
+                  </div>
+                  <div class="dc-bar"><span></span></div>
+                  <div class="dc-actions">
+                    <span class="dc-btn primary">Copy JSON (1.2 MB)</span>
+                    <span class="dc-btn">✦ Copy AI Spec (.md)</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="process-vis-slide" data-pstep-vis="2">
+                <div class="dark-figma-card">
+                  <div class="df-head">
+                    <span class="df-tag">FRAME</span>
+                    <strong>Capture · Auto Layout</strong>
+                    <span class="df-ok">Selected ✓</span>
+                  </div>
+                  <div class="df-tree">
+                    <div class="df-row"><span>▤</span> Navbar / Space Between</div>
+                    <div class="df-row active"><span>T</span> Hero Headline · Inter 700</div>
+                    <div class="df-row"><span>◈</span> Vector Icons &amp; Gradients</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 5: Rising White Frame — 1-Click Tampermonkey & Script Installer + Live Test Target -->
+    <section id="install" class="install-curtain">
+      <div class="curtain-card light-curtain">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">One-Time Browser Setup</span>
+            <h2>Install Tampermonkey &amp; Scanner</h2>
+            <p>Already have Tampermonkey? Jump straight to Step 2 and click <strong>Install</strong> when your browser prompts you.</p>
+          </div>
+
+          <!-- Hero quick CTA pair preserved for direct script / store installation -->
+          <div class="quick-install-bar">
             <button id="smart-install-btn" class="btn btn-primary btn-lg" type="button">
               <span id="smart-install-label">Install Scanner in Tampermonkey</span>
-              <span class="btn-arrow" aria-hidden="true">↗</span>
+              <span aria-hidden="true">↗</span>
             </button>
             <a id="tm-hero-btn" class="btn btn-secondary btn-lg" href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">
               <span id="tm-hero-label">Get Tampermonkey</span>
             </a>
+            <span class="quick-meta">Detected: <strong id="detected-browser-name">Web Browser</strong></span>
           </div>
-          <p class="hero-meta" id="browser-detected-line">
-            Detected browser: <strong id="detected-browser-name">Web Browser</strong> · 100% local capture (nothing uploaded to external servers).
-          </p>
-        </div>
 
-        <!-- Preview Card -->
-        <div class="hero-card" aria-label="Setup overview card">
-          <div class="preview-window">
-            <div class="preview-bar">
-              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-              <span class="preview-url">any-website.com</span>
-              <span class="preview-chip">Floating Mascot</span>
-            </div>
-            <div class="preview-body">
-              <div class="preview-mock-page">
-                <div class="mock-nav">
-                  <span class="mock-pill"></span>
-                  <div class="mock-links"><span></span><span></span><span></span></div>
-                </div>
-                <div class="mock-hero-box">
-                  <div class="mock-h1"></div>
-                  <div class="mock-p"></div>
-                  <div class="mock-btns"><span></span><span class="ghost"></span></div>
-                </div>
-              </div>
-              <div class="preview-float-panel">
-                <div class="pf-head">
-                  <img src="./assets/logo.svg" alt="Component shelf mascot" width="22" height="22" />
-                  <div>
-                    <strong>Component shelf</strong>
-                    <span>Website Capture · v1.0.0</span>
-                  </div>
-                </div>
-                <div class="pf-actions">
-                  <span class="pf-btn primary">Scroll &amp; Capture</span>
-                  <span class="pf-btn">Copy JSON</span>
-                  <span class="pf-btn">Copy AI Spec</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Smart Interactive Installer -->
-    <section id="install" class="section">
-      <div class="container">
-        <div class="section-head">
-          <h2>2-Step Scanner Setup</h2>
-          <p>Already have Tampermonkey? Jump straight to Step 2 and click <strong>Install</strong> when the extension prompts you.</p>
-        </div>
-
-        <!-- Contextual Assist Drawer (shows if user clicks Install without Tampermonkey, or wants troubleshooting) -->
-        <div id="no-tm-drawer" class="assist-drawer" hidden>
-          <div class="assist-icon" aria-hidden="true">!</div>
-          <div class="assist-content">
-            <strong id="assist-title">Check the tab that just opened:</strong>
-            <p id="assist-desc">
-              If Tampermonkey opened an <strong>Install</strong> confirmation tab, click <strong>Install</strong> and return here — this page will automatically confirm setup.
-              If you saw <strong>raw JavaScript code</strong> instead, Tampermonkey is not installed or enabled in your browser yet.
-            </p>
-            <div class="assist-actions">
-              <a id="assist-tm-link" class="btn btn-primary" href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">
-                Install Tampermonkey for Chrome ↗
-              </a>
-              <button id="assist-retry-btn" class="btn btn-secondary" type="button">Try Install Script Again ↗</button>
-              <button id="assist-copy-url-btn" class="btn btn-ghost" type="button">Copy .user.js URL</button>
-            </div>
-          </div>
-          <button id="assist-close-btn" class="assist-close" type="button" aria-label="Dismiss helper">✕</button>
-        </div>
-
-        <!-- Active Confirmation Drawer (shows automatically when userscript responds!) -->
-        <div id="installed-drawer" class="assist-drawer success" hidden>
-          <div class="assist-icon success" aria-hidden="true">✓</div>
-          <div class="assist-content">
-            <strong>Component shelf Scanner (<span id="installed-version-tag">v1.0.0</span>) is active!</strong>
-            <p>You're all set. Open any website, click the floating <strong>Component shelf mascot</strong> in the bottom-right corner, run <strong>Scroll &amp; Capture</strong>, click <strong>Copy JSON</strong>, and paste into the Figma plugin.</p>
-            <div class="assist-actions">
-              <button id="trigger-demo-scan-btn" class="btn btn-primary" type="button">Open Floating Scanner Here</button>
-              <a class="btn btn-secondary" href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">Reinstall / Update Script ↗</a>
-            </div>
-          </div>
-        </div>
-
-        <div class="steps-grid">
-          <!-- Step 1: Tampermonkey -->
-          <article class="setup-card">
-            <div class="step-badge">Step 1</div>
-            <h3>Install Tampermonkey</h3>
-            <p class="card-desc">Tampermonkey is the browser extension that safely runs the Component shelf Website Capture script on pages you choose.</p>
-
-            <div class="browser-tabs" role="tablist" aria-label="Choose your browser">
-              <button class="b-tab" type="button" data-browser="chrome">Chrome</button>
-              <button class="b-tab" type="button" data-browser="edge">Edge</button>
-              <button class="b-tab" type="button" data-browser="firefox">Firefox</button>
-              <button class="b-tab" type="button" data-browser="safari">Safari / Other</button>
-            </div>
-
-            <div class="browser-panel">
-              <a id="store-install-btn" class="btn btn-primary btn-full" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener noreferrer">
-                <span id="store-install-label">Add Tampermonkey from Chrome Web Store ↗</span>
-              </a>
-              <p id="browser-tip" class="tip-box">
-                <strong>Chrome / Brave / Arc tip:</strong> After adding Tampermonkey, open <code>chrome://extensions</code> → Tampermonkey → <strong>Details</strong> and enable <strong>Allow User Scripts</strong> (or Developer Mode) if prompted.
+          <!-- Contextual Assist Drawer (shows if user clicks Install without Tampermonkey, or needs help) -->
+          <div id="no-tm-drawer" class="assist-drawer" hidden>
+            <div class="assist-icon" aria-hidden="true">!</div>
+            <div class="assist-content">
+              <strong id="assist-title">Check the tab that just opened:</strong>
+              <p id="assist-desc">
+                If Tampermonkey opened an <strong>Install</strong> confirmation tab, click <strong>Install</strong> and return here — this page will automatically confirm setup.
+                If you saw <strong>raw JavaScript code</strong> instead, Tampermonkey is not installed or enabled in your browser yet.
               </p>
-            </div>
-          </article>
-
-          <!-- Step 2: Our Userscript -->
-          <article class="setup-card highlighted">
-            <div class="step-badge accent">Step 2</div>
-            <h3>Add Component shelf Script</h3>
-            <p class="card-desc">Click below and Tampermonkey will automatically intercept the <code>.user.js</code> file and prompt you with an <strong>Install</strong> button.</p>
-
-            <div class="script-actions">
-              <button id="install-script-btn" class="btn btn-primary btn-full" type="button">
-                Install Component shelf Script (.user.js) ↗
-              </button>
-              <div class="secondary-row">
-                <button id="copy-script-url-btn" class="btn btn-secondary" type="button">Copy Script URL</button>
-                <button id="copy-raw-code-btn" class="btn btn-secondary" type="button">Copy Raw Code</button>
-                <a class="btn btn-ghost" href="./scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">View Source</a>
+              <div class="assist-actions">
+                <a id="assist-tm-link" class="btn btn-primary" href="https://www.tampermonkey.net/" target="_blank" rel="noopener noreferrer">
+                  Install Tampermonkey for Chrome ↗
+                </a>
+                <button id="assist-retry-btn" class="btn btn-secondary" type="button">Try Install Script Again ↗</button>
+                <button id="assist-copy-url-btn" class="btn btn-ghost" type="button">Copy .user.js URL</button>
               </div>
-              <p id="script-feedback" class="feedback-line" aria-live="polite"></p>
             </div>
+            <button id="assist-close-btn" class="assist-close" type="button" aria-label="Dismiss helper">✕</button>
+          </div>
 
-            <details class="manual-details">
-              <summary>Saw raw code instead of Install? Use Manual Import (15s)</summary>
-              <ol>
-                <li>Make sure <strong>Tampermonkey</strong> from Step 1 is installed &amp; pinned in your browser toolbar.</li>
-                <li>Click the Tampermonkey extension icon → <strong>Dashboard</strong> → <strong>Utilities</strong> tab.</li>
-                <li>Paste the link below into <strong>Import from URL</strong> and click <strong>Install</strong>:</li>
-              </ol>
-              <code class="url-box" id="raw-url-display">https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js</code>
-            </details>
-          </article>
-        </div>
-      </div>
-    </section>
+          <!-- Active Confirmation Drawer (shows automatically when userscript responds!) -->
+          <div id="installed-drawer" class="assist-drawer success" hidden>
+            <div class="assist-icon success" aria-hidden="true">✓</div>
+            <div class="assist-content">
+              <strong>Component shelf Scanner (<span id="installed-version-tag">v1.0.0</span>) is active!</strong>
+              <p>You're all set. Open any website, click the floating <strong>Component shelf mascot</strong> in the bottom-right corner, run <strong>Scroll &amp; Capture</strong>, click <strong>Copy JSON</strong>, and paste into the Figma plugin.</p>
+              <div class="assist-actions">
+                <button id="trigger-demo-scan-btn" class="btn btn-primary" type="button">Open Floating Scanner Here</button>
+                <a class="btn btn-secondary" href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">Reinstall / Update Script ↗</a>
+              </div>
+            </div>
+          </div>
 
-    <!-- How it works -->
-    <section id="workflow" class="section alt-bg">
-      <div class="container">
-        <div class="section-head">
-          <h2>How Website Import Works</h2>
-          <p>From any live website to editable Figma frames in three quick steps.</p>
-        </div>
-        <div class="flow-grid">
-          <div class="flow-card">
-            <span class="flow-num">01</span>
-            <h4>Visit any website</h4>
-            <p>Look for the small floating <strong>Component shelf mascot</strong> in the bottom-right corner. Click it to open the Studio Light capture popover.</p>
-          </div>
-          <div class="flow-card">
-            <span class="flow-num">02</span>
-            <h4>Scroll &amp; Capture</h4>
-            <p>Choose <strong>Scroll &amp; Capture</strong> to trigger lazy images and reveal sections automatically, then click <strong>Copy JSON</strong> or <strong>Copy AI Spec (.md)</strong>.</p>
-          </div>
-          <div class="flow-card">
-            <span class="flow-num">03</span>
-            <h4>Paste in Figma</h4>
-            <p>In the <strong>Component shelf</strong> Figma plugin, click <strong>Website</strong> → <strong>Paste Clipboard</strong> → <strong>Import to Figma</strong>. Your layers are selected and zoomed into view.</p>
-          </div>
-        </div>
-      </div>
-    </section>
+          <div class="steps-grid">
+            <!-- Step 1: Tampermonkey -->
+            <article class="setup-card">
+              <div class="step-badge">Step 1</div>
+              <h3>Install Tampermonkey</h3>
+              <p class="card-desc">Tampermonkey safely runs the Component shelf Website Capture userscript on any site you choose to scan.</p>
 
-    <!-- Live Test Sandbox Target -->
-    <section id="sandbox" class="section">
-      <div class="container">
-        <div class="section-head">
-          <h2>Live Test Target</h2>
-          <p>Once your script is installed, try capturing this very page! Below is a mix of cards, gradients, SVG badges, and buttons ready for inspection.</p>
-        </div>
-        <div class="sandbox-showcase">
-          <div class="sandbox-card">
-            <div class="sb-top">
-              <span class="sb-tag">Auto Layout Ready</span>
-              <span class="sb-metric">792 Components</span>
-            </div>
-            <h3>Component shelf Catalog</h3>
-            <p>Browse 792 Light &amp; Dark components across shadcn/ui, ChanhDai, Framer kits, charts, and responsive blocks — streamed lazily from GitHub in 30-item chunks.</p>
-            <div class="sb-pills">
-              <span>Flex Rows</span>
-              <span>Vector SVGs</span>
-              <span>Editable Text</span>
-            </div>
+              <div class="browser-tabs" role="tablist" aria-label="Choose your browser">
+                <button class="b-tab" type="button" data-browser="chrome">Chrome</button>
+                <button class="b-tab" type="button" data-browser="edge">Edge</button>
+                <button class="b-tab" type="button" data-browser="firefox">Firefox</button>
+                <button class="b-tab" type="button" data-browser="safari">Safari / Other</button>
+              </div>
+
+              <div class="browser-panel">
+                <a id="store-install-btn" class="btn btn-primary btn-full" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener noreferrer">
+                  <span id="store-install-label">Add Tampermonkey from Chrome Web Store ↗</span>
+                </a>
+                <p id="browser-tip" class="tip-box">
+                  Chrome / Brave / Arc tip: after adding Tampermonkey, open chrome://extensions -&gt; Tampermonkey -&gt; Details and ensure "Allow User Scripts" is enabled.
+                </p>
+              </div>
+            </article>
+
+            <!-- Step 2: Our Userscript -->
+            <article class="setup-card highlighted">
+              <div class="step-badge accent">Step 2</div>
+              <h3>Add Component shelf Script</h3>
+              <p class="card-desc">Click below and Tampermonkey intercepts the <code>.user.js</code> link and prompts you with a one-click <strong>Install</strong> button.</p>
+
+              <div class="script-actions">
+                <button id="install-script-btn" class="btn btn-primary btn-full" type="button">
+                  Install Component shelf Script (.user.js) ↗
+                </button>
+                <div class="secondary-row">
+                  <button id="copy-script-url-btn" class="btn btn-secondary" type="button">Copy Script URL</button>
+                  <button id="copy-raw-code-btn" class="btn btn-secondary" type="button">Copy Raw Code</button>
+                  <a class="btn btn-ghost" href="./scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">View Source</a>
+                </div>
+                <p id="script-feedback" class="feedback-line" aria-live="polite"></p>
+              </div>
+
+              <details class="manual-details">
+                <summary>Saw raw code instead of Install? Use Manual Import (15s)</summary>
+                <ol>
+                  <li>Make sure <strong>Tampermonkey</strong> from Step 1 is installed &amp; enabled in your browser.</li>
+                  <li>Click the Tampermonkey icon → <strong>Dashboard</strong> → <strong>Utilities</strong> tab.</li>
+                  <li>Paste this URL into <strong>Import from URL</strong> and click <strong>Install</strong>:</li>
+                </ol>
+                <code class="url-box" id="raw-url-display">https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js</code>
+              </details>
+            </article>
           </div>
-          <div class="sandbox-card dark">
-            <div class="sb-top">
-              <span class="sb-tag dark">AI Ready</span>
-              <span class="sb-metric">Design Spec .md</span>
+
+          <!-- Live Test Sandbox Target -->
+          <div id="sandbox" class="sandbox-wrap">
+            <div class="section-head compact">
+              <h2>Live Test Capture Target</h2>
+              <p>Once your scanner is installed, capture this very page to test editable Auto Layout and Design Spec export right away.</p>
             </div>
-            <h3>Export Clean Design Specs</h3>
-            <p>Turn any captured page into a compact Markdown specification (tokens, typography, layout tree, links, media) ready to feed straight to coding agents.</p>
-            <div class="sb-gradient-bar" aria-hidden="true"></div>
+            <div class="sandbox-showcase">
+              <div class="sandbox-card">
+                <div class="sb-top">
+                  <span class="sb-tag">Category-Wise GitHub Cache</span>
+                  <span class="sb-metric">1,975 Components</span>
+                </div>
+                <h3>Component shelf + ReUI Catalog</h3>
+                <p>Browse Core shadcn/ui, Chanh Dai, Framer kits, and 1,183 deduplicated ReUI blocks — fetched lazily by category in clean 30-item chunks.</p>
+                <div class="sb-pills">
+                  <span>Auto Layout</span>
+                  <span>Vector SVGs</span>
+                  <span>Light &amp; Dark</span>
+                </div>
+              </div>
+              <div class="sandbox-card dark">
+                <div class="sb-top">
+                  <span class="sb-tag dark">AI Ready</span>
+                  <span class="sb-metric">Design Spec .md</span>
+                </div>
+                <h3>Export Clean Design Specs</h3>
+                <p>Convert any captured website into a compact Markdown token &amp; structure specification ready to feed directly into AI coding agents.</p>
+                <div class="sb-gradient-bar" aria-hidden="true"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

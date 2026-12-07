@@ -14,6 +14,9 @@ const mimeTypes = {
   '.json': 'application/json; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
 }
 
 const clients = new Set()
@@ -69,6 +72,7 @@ const routes = {
   '/site/styles.css': path.join(rootDir, 'site', 'styles.css'),
   '/site/app.js': path.join(rootDir, 'site', 'app.js'),
   '/assets/logo.svg': path.join(rootDir, 'assets', 'logo.svg'),
+  '/assets/hero-stag.jpg': path.join(rootDir, 'assets', 'hero-stag.jpg'),
   '/scripts/component-shelf-capture.user.js': path.join(rootDir, 'scripts', 'component-shelf-capture.user.js'),
   '/preview/figma-runtime.js': path.join(__dirname, 'figma-runtime.js'),
   '/preview/fig-ui-shim.js': path.join(__dirname, 'fig-ui-shim.js'),
