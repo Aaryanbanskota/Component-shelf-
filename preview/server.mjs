@@ -17,6 +17,7 @@ const mimeTypes = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
+  '.webp': 'image/webp',
 }
 
 const clients = new Set()
@@ -76,6 +77,8 @@ const routes = {
   '/assets/hero-stag.jpg': path.join(rootDir, 'assets', 'hero-stag.jpg'),
   '/assets/step2-capture.png': path.join(rootDir, 'assets', 'step2-capture.png'),
   '/assets/step3-figma.png': path.join(rootDir, 'assets', 'step3-figma.png'),
+  '/assets/tampermonkey-icon.webp': path.join(rootDir, 'assets', 'tampermonkey-icon.webp'),
+  '/assets/tampermonkey-dashboard.jpg': path.join(rootDir, 'assets', 'tampermonkey-dashboard.jpg'),
   '/scripts/component-shelf-capture.user.js': path.join(rootDir, 'scripts', 'component-shelf-capture.user.js'),
   '/preview/figma-runtime.js': path.join(__dirname, 'figma-runtime.js'),
   '/preview/fig-ui-shim.js': path.join(__dirname, 'fig-ui-shim.js'),

@@ -34,7 +34,7 @@
       name: 'Safari / Other',
       storeName: 'tampermonkey.net',
       url: 'https://www.tampermonkey.net/',
-      tip: 'Other browsers: download Tampermonkey (or Userscripts for Safari) from tampermonkey.net, then click "Install Component shelf Script" again.',
+      tip: 'Other browsers: download Tampermonkey (or Userscripts for Safari) from tampermonkey.net, then click "Install script" again.',
     },
   }
 
@@ -109,24 +109,23 @@
 
   const reviewsTrack = $('testimonials')
   const reviewsStage = $('reviews-stage')
+
   const processTrack = $('workflow')
   const copySlides = Array.from(document.querySelectorAll('[data-pstep-copy]'))
   const visSlides = Array.from(document.querySelectorAll('[data-pstep-vis]'))
   const stepPills = Array.from(document.querySelectorAll('[data-pstep]'))
 
+  const setupTrack = $('setup-steps')
+  const setupCopySlides = Array.from(document.querySelectorAll('[data-sstep-copy]'))
+  const setupVisSlides = Array.from(document.querySelectorAll('[data-sstep-vis]'))
+  const setupPills = Array.from(document.querySelectorAll('[data-sstep]'))
+
   let manualProcessLock = null
+  let manualSetupLock = null
 
-  function clamp01(v) {
-    return Math.max(0, Math.min(1, v))
-  }
-
-  function seg(p, a, b) {
-    return clamp01((p - a) / Math.max(0.001, b - a))
-  }
-
-  function navHeight() {
-    return topbar ? topbar.offsetHeight : 64
-  }
+  function clamp01(v) { return Math.max(0, Math.min(1, v)) }
+  function seg(p, a, b) { return clamp01((p - a) / Math.max(0.001, b - a)) }
+  function navHeight() { return topbar ? topbar.offsetHeight : 64 }
 
   function trackProgress(el) {
     if (!el) return 0
@@ -136,16 +135,16 @@
     return clamp01((-rect.top + navH) / total)
   }
 
-  function applyProcessStep(activeIdx) {
-    copySlides.forEach((el, idx) => {
+  function applyStepGroup(copyEls, visEls, pillEls, activeIdx) {
+    copyEls.forEach((el, idx) => {
       el.classList.toggle('is-active', idx === activeIdx)
       el.classList.toggle('is-past', idx < activeIdx)
     })
-    visSlides.forEach((el, idx) => {
+    visEls.forEach((el, idx) => {
       el.classList.toggle('is-active', idx === activeIdx)
       el.classList.toggle('is-past', idx < activeIdx)
     })
-    stepPills.forEach((btn, idx) => {
+    pillEls.forEach((btn, idx) => {
       btn.classList.toggle('active', idx === activeIdx)
     })
   }
@@ -154,14 +153,20 @@
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.pstep) || 0
       manualProcessLock = idx
-      applyProcessStep(idx)
-      window.setTimeout(() => {
-        manualProcessLock = null
-      }, 1200)
+      applyStepGroup(copySlides, visSlides, stepPills, idx)
+      window.setTimeout(() => { manualProcessLock = null }, 1200)
     })
   })
 
-  // Sequential callout windows so they animate 1->2->3->4 forward AND 4->3->2->1 smoothly backward!
+  setupPills.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.sstep) || 0
+      manualSetupLock = idx
+      applyStepGroup(setupCopySlides, setupVisSlides, setupPills, idx)
+      window.setTimeout(() => { manualSetupLock = null }, 1200)
+    })
+  })
+
   const CALLOUT_WINDOWS = [
     [0.06, 0.28],
     [0.28, 0.50],
@@ -172,17 +177,16 @@
   function onScrollFrame() {
     const navH = navHeight()
 
-    // 1) Hero artwork keeps natural face framing (subtle 1.00 -> 1.05 scroll drift)
+    // 1) Hero zoomed framing
     if (heroTrack && heroImg) {
       const pHero = trackProgress(heroTrack)
       heroImg.style.setProperty('--hero-zoom', (1 + pHero * 0.05).toFixed(4))
     }
 
-    // 2) Showcase Mascot Section: strictly reversible per-callout scrub progress!
+    // 2) Showcase Mascot Section (Strictly reversible 1->2->3->4 forward & backward)
     if (showcaseTrack && mascotDiagram) {
       const rect = showcaseTrack.getBoundingClientRect()
       const stickySpan = Math.max(1, showcaseTrack.offsetHeight - window.innerHeight)
-      // Only start advancing callouts once #showcase has risen near sticky lock; before that pShow === 0!
       const pShow = clamp01((navH - rect.top) / stickySpan)
 
       if (diagramLogo) {
@@ -221,7 +225,7 @@
       mascotDiagram.setAttribute('data-stage', String(activeStages))
     }
 
-    // 3) Reviews Stage: "What people say" shows ALONE first; cards rise UP as you keep scrolling
+    // 3) Reviews Stage: "What people say" locks first, cards rise afterwards
     if (reviewsTrack && reviewsStage) {
       const rect = reviewsTrack.getBoundingClientRect()
       const lockedScroll = Math.max(0, navH - rect.top)
@@ -230,11 +234,18 @@
       reviewsStage.style.setProperty('--rev-p', pRev.toFixed(4))
     }
 
-    // 4) Black "From a site to Design" Curtain: step 0 -> 1 -> 2
+    // 4) Black "From a site to Design": steps 01 -> 02 -> 03 (reversible)
     if (processTrack && manualProcessLock === null) {
       const pProc = trackProgress(processTrack)
       const stepIdx = pProc < 0.34 ? 0 : pProc < 0.68 ? 1 : 2
-      applyProcessStep(stepIdx)
+      applyStepGroup(copySlides, visSlides, stepPills, stepIdx)
+    }
+
+    // 5) White "Setup" Curtain: steps 01 -> 02 (reversible!)
+    if (setupTrack && manualSetupLock === null) {
+      const pSetup = trackProgress(setupTrack)
+      const setupIdx = pSetup < 0.48 ? 0 : 1
+      applyStepGroup(setupCopySlides, setupVisSlides, setupPills, setupIdx)
     }
   }
 
@@ -251,7 +262,7 @@
   window.addEventListener('scroll', scheduleScrollUpdate, { passive: true })
   window.addEventListener('resize', scheduleScrollUpdate, { passive: true })
 
-  // ───────────────── Antigravity Particle Field for Action Banner ─────────────────
+  // ───────────────── Particle Field for Second-to-Last Action Banner ─────────────────
   const particleCanvas = $('particle-canvas')
   function initParticleCanvas() {
     if (!particleCanvas || !particleCanvas.getContext) return
@@ -314,8 +325,6 @@
   const detectedBrowserName = $('detected-browser-name')
   const smartInstallBtn = $('smart-install-btn')
   const smartInstallLabel = $('smart-install-label')
-  const tmHeroBtn = $('tm-hero-btn')
-  const tmHeroLabel = $('tm-hero-label')
 
   const storeInstallBtn = $('store-install-btn')
   const storeInstallLabel = $('store-install-label')
@@ -334,9 +343,6 @@
   const installedDrawer = $('installed-drawer')
   const installedVersionTag = $('installed-version-tag')
   const triggerDemoScanBtn = $('trigger-demo-scan-btn')
-  const rawUrlDisplay = $('raw-url-display')
-
-  if (rawUrlDisplay) rawUrlDisplay.textContent = REPO_RAW_SCRIPT_URL
 
   let selectedBrowser = detectBrowserKey()
   let scriptInstalled = false
@@ -353,10 +359,8 @@
     })
 
     if (detectedBrowserName) detectedBrowserName.textContent = info.name
-    if (tmHeroBtn) tmHeroBtn.href = info.url
-    if (tmHeroLabel) tmHeroLabel.textContent = `Get Tampermonkey (${info.name})`
     if (storeInstallBtn) storeInstallBtn.href = info.url
-    if (storeInstallLabel) storeInstallLabel.textContent = `Add Tampermonkey from ${info.storeName} ↗`
+    if (storeInstallLabel) storeInstallLabel.textContent = `Add Tampermonkey ↗`
     if (assistTmLink) {
       assistTmLink.href = info.url
       assistTmLink.textContent = `Install Tampermonkey for ${info.name} ↗`
@@ -372,7 +376,7 @@
       statusBanner.classList.remove('status-checking', 'status-needs-setup')
       statusBanner.classList.add('status-installed')
     }
-    if (statusText) statusText.textContent = `Scanner active (v${installedVersion}) · Ready`
+    if (statusText) statusText.textContent = `Component Shelf - Scanner Active (v${installedVersion})`
     if (smartInstallLabel) smartInstallLabel.textContent = 'Test Floating Scanner Here'
     if (installedVersionTag) installedVersionTag.textContent = `v${installedVersion}`
     if (installedDrawer) installedDrawer.hidden = false
@@ -385,7 +389,7 @@
       statusBanner.classList.remove('status-checking', 'status-installed')
       statusBanner.classList.add('status-needs-setup')
     }
-    if (statusText) statusText.textContent = 'Scanner setup required'
+    if (statusText) statusText.textContent = 'Component Shelf - Scanner Setup Required'
   }
 
   function pingUserscript() {
