@@ -192,43 +192,50 @@
             </div>
           </div>
 
-          <div class="process-stage-grid">
-            <div class="process-copy-viewport">
-              <article class="process-copy-slide is-active" data-pstep-copy="0">
-                <span class="p-num">01</span>
-                <h3>Visit any website</h3>
-                <p>Look for the small floating Component shelf mascot in the bottom-right corner. Click it to open the Studio Light capture popover.</p>
-              </article>
-
-              <article class="process-copy-slide" data-pstep-copy="1">
-                <span class="p-num">02</span>
-                <h3>Scroll &amp; Capture</h3>
-                <p>Choose Scroll &amp; Capture to trigger lazy images and reveal sections automatically, then click Copy JSON or Copy AI Spec (.md).</p>
-              </article>
-
-              <article class="process-copy-slide" data-pstep-copy="2">
-                <span class="p-num">03</span>
-                <h3>Paste in Figma</h3>
-                <p>In the Component shelf Figma plugin, click Website → Paste Clipboard → Import to Figma. Your layers are selected and zoomed into view.</p>
-              </article>
-            </div>
-
-            <div class="process-visual-viewport">
-              <div class="process-vis-slide is-active" data-pstep-vis="0">
-                <div class="dark-mascot-tile">
-                  <img src="./assets/logo-only.png" alt="Floating Component shelf mascot button" />
+          <div class="process-rail-viewport">
+            <div id="process-h-track" class="process-h-track">
+              <div class="process-h-slide">
+                <div class="process-slide-grid">
+                  <div class="process-copy-col">
+                    <span class="p-num">01</span>
+                    <h3>Visit any website</h3>
+                    <p>Look for the small floating Component shelf mascot in the bottom-right corner. Click it to open the Studio Light capture popover.</p>
+                  </div>
+                  <div class="process-vis-col">
+                    <div class="dark-mascot-tile">
+                      <img src="./assets/logo-only.png" alt="Floating Component shelf mascot button" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="process-vis-slide" data-pstep-vis="1">
-                <div class="dark-shot-frame shot-tall">
-                  <img src="./assets/step2-capture.png" alt="Component shelf Studio Light Capture Popover" />
+              <div class="process-h-slide">
+                <div class="process-slide-grid">
+                  <div class="process-copy-col">
+                    <span class="p-num">02</span>
+                    <h3>Scroll &amp; Capture</h3>
+                    <p>Choose Scroll &amp; Capture to trigger lazy images and reveal sections automatically, then click Copy JSON or Copy AI Spec (.md).</p>
+                  </div>
+                  <div class="process-vis-col">
+                    <div class="dark-shot-frame shot-tall">
+                      <img src="./assets/step2-capture.png" alt="Component shelf Studio Light Capture Popover" />
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div class="process-vis-slide" data-pstep-vis="2">
-                <div class="dark-shot-frame shot-wide">
-                  <img src="./assets/step3-figma.png" alt="Editable Figma Auto Layout frame imported by Component shelf" />
+              <div class="process-h-slide">
+                <div class="process-slide-grid">
+                  <div class="process-copy-col">
+                    <span class="p-num">03</span>
+                    <h3>Paste in Figma</h3>
+                    <p>In the Component shelf Figma plugin, click Website → Paste Clipboard → Import to Figma. Your layers are selected and zoomed into view.</p>
+                  </div>
+                  <div class="process-vis-col">
+                    <div class="dark-shot-frame shot-wide">
+                      <img src="./assets/step3-figma.png" alt="Editable Figma Auto Layout frame imported by Component shelf" />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -242,7 +249,13 @@
       <div class="curtain-card setup-sticky">
         <div class="edge-container setup-inner">
           <div class="setup-header-row">
-            <h2 class="setup-locked-title">Setup</h2>
+            <div class="setup-title-cluster">
+              <h2 class="setup-locked-title">Setup</h2>
+              <span id="setup-browser-pill" class="setup-detected-pill">
+                <span class="sb-dot" aria-hidden="true"></span>
+                <span>Detected: <strong id="step1-browser-badge">Chrome</strong></span>
+              </span>
+            </div>
             <div class="setup-header-controls">
               <div class="browser-tabs" role="tablist" aria-label="Choose your browser">
                 <button class="b-tab" type="button" data-browser="chrome">Chrome</button>
@@ -257,54 +270,62 @@
             </div>
           </div>
 
-          <div class="setup-stage-grid">
-            <!-- Left Vertical Sliding Setup Step Copy + Actions -->
-            <div class="setup-copy-viewport">
-              <!-- Step 01 -->
-              <article class="setup-copy-slide setup-card is-active" data-sstep-copy="0">
-                <span class="s-num">01</span>
-                <h3>Install Tampermonkey</h3>
-                <p>Add the lightweight userscript manager extension so your browser intercepts and runs the capture script cleanly.</p>
-                <div class="setup-cta-stack">
-                  <a id="store-install-btn" class="setup-black-cta" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener noreferrer">
-                    <span id="store-install-label">Add Tampermonkey ↗</span>
-                  </a>
-                  <p id="browser-tip" class="setup-tip-note">
-                    Chrome / Brave / Arc tip: after adding Tampermonkey, open chrome://extensions -&gt; Tampermonkey -&gt; Details and ensure "Allow User Scripts" is enabled.
-                  </p>
-                </div>
-              </article>
-
-              <!-- Step 02 -->
-              <article class="setup-copy-slide setup-card" data-sstep-copy="1">
-                <span class="s-num">02</span>
-                <h3>Add Component shelf Script</h3>
-                <p>Click below and Tampermonkey intercepts <code>component-shelf-capture.user.js</code> and prompts with one-click Install.</p>
-                <div class="setup-cta-stack">
-                  <button id="install-script-btn" class="setup-black-cta" type="button">
-                    Install script ↗
-                  </button>
-                  <div class="setup-secondary-pills">
-                    <button id="copy-script-url-btn" class="setup-grey-pill" type="button">Copy Script URL</button>
-                    <button id="copy-raw-code-btn" class="setup-grey-pill" type="button">Copy Script</button>
-                    <a class="setup-grey-pill" href="./scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">View Source</a>
+          <div class="setup-rail-viewport">
+            <div id="setup-h-track" class="setup-h-track">
+              <!-- Slide 01 -->
+              <div class="setup-h-slide">
+                <div class="setup-slide-grid">
+                  <article class="setup-card setup-copy-col">
+                    <div class="setup-step-meta">
+                      <span class="s-num">01</span>
+                      <span id="step1-auto-tag" class="setup-auto-tag">Auto-detected: Chrome ✓</span>
+                    </div>
+                    <h3>Install Tampermonkey</h3>
+                    <p>Add the lightweight userscript manager extension so your browser intercepts and runs the capture script cleanly.</p>
+                    <div class="setup-cta-stack">
+                      <a id="store-install-btn" class="setup-black-cta" href="https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo" target="_blank" rel="noopener noreferrer">
+                        <span id="store-install-label">Add Tampermonkey for Chrome ↗</span>
+                      </a>
+                      <p id="browser-tip" class="setup-tip-note">
+                        Chrome / Brave / Arc tip: after adding Tampermonkey, open chrome://extensions -&gt; Tampermonkey -&gt; Details and ensure "Allow User Scripts" is enabled.
+                      </p>
+                    </div>
+                  </article>
+                  <div class="setup-vis-col">
+                    <div class="setup-tm-badge">
+                      <img src="./assets/tampermonkey-icon.webp" alt="Tampermonkey browser extension icon" />
+                    </div>
                   </div>
-                  <p id="script-feedback" class="feedback-line" aria-live="polite"></p>
-                </div>
-              </article>
-            </div>
-
-            <!-- Right Vertical Sliding Visual Showcase (01 Tampermonkey Mark -> 02 Dashboard Editor Screenshot) -->
-            <div class="setup-visual-viewport">
-              <div class="setup-vis-slide is-active" data-sstep-vis="0">
-                <div class="setup-tm-badge">
-                  <img src="./assets/tampermonkey-icon.webp" alt="Tampermonkey browser extension icon" />
                 </div>
               </div>
 
-              <div class="setup-vis-slide" data-sstep-vis="1">
-                <div class="setup-editor-shot">
-                  <img src="./assets/tampermonkey-dashboard.jpg" alt="Tampermonkey userscript editor screen" />
+              <!-- Slide 02 -->
+              <div class="setup-h-slide">
+                <div class="setup-slide-grid">
+                  <article class="setup-card setup-copy-col">
+                    <div class="setup-step-meta">
+                      <span class="s-num">02</span>
+                      <span class="setup-auto-tag">1-Click Install</span>
+                    </div>
+                    <h3>Add Component shelf Script</h3>
+                    <p>Click below and Tampermonkey intercepts <code>component-shelf-capture.user.js</code> and prompts with one-click Install.</p>
+                    <div class="setup-cta-stack">
+                      <button id="install-script-btn" class="setup-black-cta" type="button">
+                        Install script ↗
+                      </button>
+                      <div class="setup-secondary-pills">
+                        <button id="copy-script-url-btn" class="setup-grey-pill" type="button">Copy Script URL</button>
+                        <button id="copy-raw-code-btn" class="setup-grey-pill" type="button">Copy Script</button>
+                        <a class="setup-grey-pill" href="./scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">View Source</a>
+                      </div>
+                      <p id="script-feedback" class="feedback-line" aria-live="polite"></p>
+                    </div>
+                  </article>
+                  <div class="setup-vis-col">
+                    <div class="setup-editor-shot">
+                      <img src="./assets/tampermonkey-dashboard.jpg" alt="Tampermonkey userscript editor screen" />
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>

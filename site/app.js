@@ -16,7 +16,7 @@
       name: 'Chrome',
       storeName: 'Chrome Web Store',
       url: 'https://chromewebstore.google.com/detail/tampermonkey/dhdgffkkebhmkfjojejmpbldmpobfkfo',
-      tip: 'Chrome / Brave / Arc tip: after adding Tampermonkey, open chrome://extensions -> Tampermonkey -> Details and ensure "Allow User Scripts" is enabled.',
+      tip: 'Chrome / Brave / Arc / Opera tip: after adding Tampermonkey, open chrome://extensions -> Tampermonkey -> Details and ensure "Allow User Scripts" is enabled.',
     },
     edge: {
       name: 'Microsoft Edge',
@@ -38,13 +38,34 @@
     },
   }
 
-  function detectBrowserKey() {
+  function detectBrowserInfo() {
     const ua = navigator.userAgent || ''
-    if (/Edg\//i.test(ua)) return 'edge'
-    if (/Firefox\//i.test(ua)) return 'firefox'
-    if (/Safari\//i.test(ua) && !/Chrome|Chromium|Edg\//i.test(ua)) return 'safari'
-    if (/Chrome|Chromium|CriOS|Brave/i.test(ua)) return 'chrome'
-    return 'safari'
+    const brands = Array.isArray(navigator.userAgentData?.brands)
+      ? navigator.userAgentData.brands.map((b) => String(b.brand || '')).join(' ')
+      : ''
+
+    if (/Edg\//i.test(ua) || /Microsoft Edge/i.test(brands)) {
+      return { tabKey: 'edge', displayName: 'Microsoft Edge' }
+    }
+    if (/Firefox\//i.test(ua)) {
+      return { tabKey: 'firefox', displayName: 'Firefox' }
+    }
+    if (/OPR\//i.test(ua) || /Opera/i.test(brands)) {
+      return { tabKey: 'chrome', displayName: 'Opera' }
+    }
+    if (/Vivaldi/i.test(ua)) {
+      return { tabKey: 'chrome', displayName: 'Vivaldi' }
+    }
+    if (/Brave/i.test(brands)) {
+      return { tabKey: 'chrome', displayName: 'Brave' }
+    }
+    if (/Safari\//i.test(ua) && !/Chrome|Chromium|Edg\//i.test(ua)) {
+      return { tabKey: 'safari', displayName: 'Safari' }
+    }
+    if (/Chrome|Chromium|CriOS/i.test(ua) || /Google Chrome|Chromium/i.test(brands)) {
+      return { tabKey: 'chrome', displayName: 'Chrome' }
+    }
+    return { tabKey: 'safari', displayName: 'Web Browser' }
   }
 
   const $ = (id) => document.getElementById(id)
@@ -93,7 +114,7 @@
     requestAnimationFrame(tick)
   }
 
-  // ───────────────── Reversible Scroll Choreography Engine ─────────────────
+  // ───────────────── Horizontal + Vertical Reversible Scroll Engine ─────────────────
   const topbar = $('topbar')
   const heroTrack = $('hero')
   const heroImg = $('hero-bg-img')
@@ -111,20 +132,16 @@
   const reviewsStage = $('reviews-stage')
 
   const processTrack = $('workflow')
-  const copySlides = Array.from(document.querySelectorAll('[data-pstep-copy]'))
-  const visSlides = Array.from(document.querySelectorAll('[data-pstep-vis]'))
+  const processHTrack = $('process-h-track')
   const stepPills = Array.from(document.querySelectorAll('[data-pstep]'))
 
   const setupTrack = $('setup-steps')
-  const setupCopySlides = Array.from(document.querySelectorAll('[data-sstep-copy]'))
-  const setupVisSlides = Array.from(document.querySelectorAll('[data-sstep-vis]'))
+  const setupHTrack = $('setup-h-track')
   const setupPills = Array.from(document.querySelectorAll('[data-sstep]'))
-
-  let manualProcessLock = null
-  let manualSetupLock = null
 
   function clamp01(v) { return Math.max(0, Math.min(1, v)) }
   function seg(p, a, b) { return clamp01((p - a) / Math.max(0.001, b - a)) }
+  function smoothstep(t) { const x = clamp01(t); return x * x * (3 - 2 * x) }
   function navHeight() { return topbar ? topbar.offsetHeight : 64 }
 
   function trackProgress(el) {
@@ -135,35 +152,27 @@
     return clamp01((-rect.top + navH) / total)
   }
 
-  function applyStepGroup(copyEls, visEls, pillEls, activeIdx) {
-    copyEls.forEach((el, idx) => {
-      el.classList.toggle('is-active', idx === activeIdx)
-      el.classList.toggle('is-past', idx < activeIdx)
-    })
-    visEls.forEach((el, idx) => {
-      el.classList.toggle('is-active', idx === activeIdx)
-      el.classList.toggle('is-past', idx < activeIdx)
-    })
-    pillEls.forEach((btn, idx) => {
-      btn.classList.toggle('active', idx === activeIdx)
-    })
+  // Click step pill -> smoothly scroll vertical page to that slide's horizontal plateau
+  function scrollToSectionFraction(sectionEl, fraction) {
+    if (!sectionEl) return
+    const docTop = window.scrollY + sectionEl.getBoundingClientRect().top - navHeight()
+    const span = Math.max(1, sectionEl.offsetHeight - window.innerHeight)
+    window.scrollTo({ top: Math.max(0, Math.round(docTop + span * fraction)), behavior: 'smooth' })
   }
 
   stepPills.forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.pstep) || 0
-      manualProcessLock = idx
-      applyStepGroup(copySlides, visSlides, stepPills, idx)
-      window.setTimeout(() => { manualProcessLock = null }, 1200)
+      const targets = [0.04, 0.50, 0.94]
+      scrollToSectionFraction(processTrack, targets[idx] ?? 0)
     })
   })
 
   setupPills.forEach((btn) => {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.sstep) || 0
-      manualSetupLock = idx
-      applyStepGroup(setupCopySlides, setupVisSlides, setupPills, idx)
-      window.setTimeout(() => { manualSetupLock = null }, 1200)
+      const targets = [0.04, 0.92]
+      scrollToSectionFraction(setupTrack, targets[idx] ?? 0)
     })
   })
 
@@ -234,18 +243,30 @@
       reviewsStage.style.setProperty('--rev-p', pRev.toFixed(4))
     }
 
-    // 4) Black "From a site to Design": steps 01 -> 02 -> 03 (reversible)
-    if (processTrack && manualProcessLock === null) {
+    // 4) Black "From a site to Design" HORIZONTAL PAN (Step 01 -> 02 -> 03 across 300% track)
+    if (processTrack && processHTrack) {
       const pProc = trackProgress(processTrack)
-      const stepIdx = pProc < 0.34 ? 0 : pProc < 0.68 ? 1 : 2
-      applyStepGroup(copySlides, visSlides, stepPills, stepIdx)
+      // Dwell on 01 [0..0.10], glide horizontally to 02 [0.10..0.36], generous dwell [0.36..0.62],
+      // glide horizontally to 03 [0.62..0.88], dwell [0.88..1.0] before vertical exit!
+      const h1 = smoothstep(seg(pProc, 0.10, 0.36))
+      const h2 = smoothstep(seg(pProc, 0.62, 0.88))
+      const translatePct = ((h1 + h2) * 33.333333).toFixed(4)
+      processHTrack.style.transform = `translate3d(-${translatePct}%, 0, 0)`
+
+      const activeIdx = h2 > 0.5 ? 2 : h1 > 0.5 ? 1 : 0
+      stepPills.forEach((btn, idx) => btn.classList.toggle('active', idx === activeIdx))
     }
 
-    // 5) White "Setup" Curtain: steps 01 -> 02 (reversible!)
-    if (setupTrack && manualSetupLock === null) {
+    // 5) White "Setup" HORIZONTAL PAN (Step 01 -> 02 across 200% track) before resuming vertical scroll!
+    if (setupTrack && setupHTrack) {
       const pSetup = trackProgress(setupTrack)
-      const setupIdx = pSetup < 0.48 ? 0 : 1
-      applyStepGroup(setupCopySlides, setupVisSlides, setupPills, setupIdx)
+      // Dwell on 01 [0..0.18], glide horizontally [0.18..0.82] into 02, dwell [0.82..1.0] -> vertical exit!
+      const hSetup = smoothstep(seg(pSetup, 0.18, 0.82))
+      const translatePct = (hSetup * 50).toFixed(4)
+      setupHTrack.style.transform = `translate3d(-${translatePct}%, 0, 0)`
+
+      const setupIdx = hSetup > 0.5 ? 1 : 0
+      setupPills.forEach((btn, idx) => btn.classList.toggle('active', idx === setupIdx))
     }
   }
 
@@ -319,10 +340,12 @@
     drawFrame()
   }
 
-  // ───────────────── Tampermonkey & Scanner Installer ─────────────────
+  // ───────────────── Automatic Browser Detection & Scanner Installer ─────────────────
   const statusBanner = $('status-banner')
   const statusText = $('status-text')
   const detectedBrowserName = $('detected-browser-name')
+  const step1BrowserBadge = $('step1-browser-badge')
+  const step1AutoTag = $('step1-auto-tag')
   const smartInstallBtn = $('smart-install-btn')
   const smartInstallLabel = $('smart-install-label')
 
@@ -344,13 +367,16 @@
   const installedVersionTag = $('installed-version-tag')
   const triggerDemoScanBtn = $('trigger-demo-scan-btn')
 
-  let selectedBrowser = detectBrowserKey()
+  const detected = detectBrowserInfo()
+  let selectedBrowser = detected.tabKey
+  let detectedDisplay = detected.displayName
   let scriptInstalled = false
   let installedVersion = '1.0.0'
 
-  function applyBrowserChoice(key) {
+  function applyBrowserChoice(key, customDisplayName) {
     selectedBrowser = BROWSER_STORES[key] ? key : 'chrome'
     const info = BROWSER_STORES[selectedBrowser]
+    const labelName = customDisplayName || info.name
 
     document.querySelectorAll('.b-tab').forEach((btn) => {
       const active = btn.dataset.browser === selectedBrowser
@@ -358,14 +384,32 @@
       btn.setAttribute('aria-selected', active ? 'true' : 'false')
     })
 
-    if (detectedBrowserName) detectedBrowserName.textContent = info.name
+    if (detectedBrowserName) detectedBrowserName.textContent = labelName
+    if (step1BrowserBadge) step1BrowserBadge.textContent = labelName
+    if (step1AutoTag) {
+      step1AutoTag.textContent =
+        customDisplayName ? `Auto-detected: ${labelName} ✓` : `Selected: ${labelName}`
+    }
     if (storeInstallBtn) storeInstallBtn.href = info.url
-    if (storeInstallLabel) storeInstallLabel.textContent = `Add Tampermonkey ↗`
+    if (storeInstallLabel) storeInstallLabel.textContent = `Add Tampermonkey for ${labelName} ↗`
     if (assistTmLink) {
       assistTmLink.href = info.url
-      assistTmLink.textContent = `Install Tampermonkey for ${info.name} ↗`
+      assistTmLink.textContent = `Install Tampermonkey for ${labelName} ↗`
     }
     if (browserTip) browserTip.textContent = info.tip
+  }
+
+  // Upgrade Brave asynchronously if running in Brave Chromium
+  if (navigator.brave && typeof navigator.brave.isBrave === 'function') {
+    navigator.brave
+      .isBrave()
+      .then((isBrave) => {
+        if (isBrave && selectedBrowser === 'chrome') {
+          detectedDisplay = 'Brave'
+          applyBrowserChoice('chrome', 'Brave')
+        }
+      })
+      .catch(() => {})
   }
 
   function markInstalled(version) {
@@ -466,7 +510,7 @@
     window.postMessage({ type: 'CS_OPEN_SCANNER' }, '*')
   })
 
-  applyBrowserChoice(selectedBrowser)
+  applyBrowserChoice(selectedBrowser, detectedDisplay)
   pingUserscript()
   runPreloader()
   initParticleCanvas()
