@@ -49,10 +49,9 @@
 
   const $ = (id) => document.getElementById(id)
 
-  // ───────────────── Preloader Screen Logic ─────────────────
+  // ───────────────── Preloader Screen (Bare Mascot + Bottom Black Bar) ─────────────────
   const preloader = $('preloader')
   const preloaderFill = $('preloader-fill')
-  const preloaderPct = $('preloader-pct')
 
   function runPreloader() {
     if (!preloader) {
@@ -78,7 +77,6 @@
       pct = Math.max(pct, target)
 
       if (preloaderFill) preloaderFill.style.width = `${pct}%`
-      if (preloaderPct) preloaderPct.textContent = `${pct}%`
 
       if (pct >= 100 && pageLoaded) {
         window.setTimeout(() => {
@@ -87,7 +85,7 @@
           window.setTimeout(() => {
             preloader.style.display = 'none'
           }, 760)
-        }, 140)
+        }, 120)
         return
       }
       requestAnimationFrame(tick)
@@ -96,6 +94,7 @@
   }
 
   // ───────────────── Scroll Choreography Engine ─────────────────
+  const topbar = $('topbar')
   const heroTrack = $('hero')
   const heroImg = $('hero-bg-img')
   const showcaseTrack = $('showcase')
@@ -109,11 +108,16 @@
 
   let manualProcessLock = null
 
+  function navHeight() {
+    return topbar ? topbar.offsetHeight : 64
+  }
+
   function trackProgress(el) {
     if (!el) return 0
     const rect = el.getBoundingClientRect()
+    const navH = navHeight()
     const total = Math.max(1, el.offsetHeight - window.innerHeight)
-    return Math.max(0, Math.min(1, -rect.top / total))
+    return Math.max(0, Math.min(1, (-rect.top + navH) / total))
   }
 
   function applyProcessStep(activeIdx) {
@@ -149,10 +153,12 @@
   }
 
   function onScrollFrame() {
-    // 1) Hero zoomed stag scales smoothly as showcase curtain rises over it
+    const navH = navHeight()
+
+    // 1) Hero artwork stays crisp & un-overzoomed (1.00 base -> subtle 1.04 as showcase curtain rises)
     if (heroTrack && heroImg) {
       const pHero = trackProgress(heroTrack)
-      heroImg.style.setProperty('--hero-zoom', (1.08 + pHero * 0.1).toFixed(4))
+      heroImg.style.setProperty('--hero-zoom', (1 + pHero * 0.04).toFixed(4))
     }
 
     // 2) Mascot Callouts: Staged reveal (1=logo -> 2=boxes -> 3=lines -> 4=labels)
@@ -161,18 +167,20 @@
       const entered = rect.top < window.innerHeight * 0.78
       if (entered) {
         const pShow = trackProgress(showcaseTrack)
-        if (pShow >= 0.44) updateDiagramStage(4)
-        else if (pShow >= 0.26) updateDiagramStage(3)
+        if (pShow >= 0.42) updateDiagramStage(4)
+        else if (pShow >= 0.25) updateDiagramStage(3)
         else if (pShow >= 0.1) updateDiagramStage(2)
         else updateDiagramStage(1)
       }
     }
 
-    // 3) Reviews Stage: Frozen title + cards rising upwards
+    // 3) Reviews Stage: "What people say" appears ALONE first (rect.top > navH => pRev = 0 => cards hidden below 112vh!).
+    // Cards only start rising UP cleanly after the section has locked into sticky and user scrolls further down.
     if (reviewsTrack && reviewsStage) {
       const rect = reviewsTrack.getBoundingClientRect()
-      const span = reviewsTrack.offsetHeight + window.innerHeight * 0.3
-      const pRev = Math.max(0, Math.min(1, (window.innerHeight * 0.85 - rect.top) / Math.max(1, span)))
+      const lockedScroll = Math.max(0, navH - rect.top)
+      const travelDist = Math.max(1, reviewsTrack.offsetHeight - window.innerHeight)
+      const pRev = Math.max(0, Math.min(1, lockedScroll / travelDist))
       reviewsStage.style.setProperty('--rev-p', pRev.toFixed(4))
     }
 
@@ -194,7 +202,6 @@
     })
   }
 
-  // Auto-advance mascot reveal smoothly once the section enters the viewport so clicking or light scrolling still sees all 4 beats cleanly
   if (typeof IntersectionObserver !== 'undefined' && showcaseTrack) {
     let played = false
     const io = new IntersectionObserver(
@@ -219,8 +226,6 @@
   // ───────────────── Tampermonkey & Scanner Installer ─────────────────
   const statusBanner = $('status-banner')
   const statusText = $('status-text')
-  const navScannerPill = $('nav-scanner-pill')
-  const navScannerText = $('nav-scanner-text')
   const detectedBrowserName = $('detected-browser-name')
   const smartInstallBtn = $('smart-install-btn')
   const smartInstallLabel = $('smart-install-label')
@@ -282,11 +287,7 @@
       statusBanner.classList.remove('status-checking', 'status-needs-setup')
       statusBanner.classList.add('status-installed')
     }
-    if (statusText) {
-      statusText.textContent = `Scanner active (${installedVersion}) · Ready to capture websites`
-    }
-    if (navScannerPill) navScannerPill.classList.add('is-active')
-    if (navScannerText) navScannerText.textContent = `v${installedVersion} ✓`
+    if (statusText) statusText.textContent = `Scanner active (v${installedVersion}) · Ready`
     if (smartInstallLabel) smartInstallLabel.textContent = 'Test Floating Scanner Here'
     if (installedVersionTag) installedVersionTag.textContent = `v${installedVersion}`
     if (installedDrawer) installedDrawer.hidden = false
@@ -299,10 +300,7 @@
       statusBanner.classList.remove('status-checking', 'status-installed')
       statusBanner.classList.add('status-needs-setup')
     }
-    if (statusText) {
-      statusText.textContent = 'Scanner not detected · Scroll or click GET Started to install'
-    }
-    if (navScannerText) navScannerText.textContent = 'Setup Needed'
+    if (statusText) statusText.textContent = 'Scanner setup required'
   }
 
   function pingUserscript() {
