@@ -294,6 +294,11 @@ export async function importWebsiteCapture(
       textNode.name = deriveNodeDisplayName(node)
       const resolvedFont = await resolveFont(st.fontFamilyStack || st.fontFamily, st.fontWeight, st.fontStyle)
       textNode.fontName = resolvedFont
+      const reqPrimary = parsePrimaryFontFamilies(st.fontFamilyStack || st.fontFamily)[0]
+      if (reqPrimary && resolvedFont.family.toLowerCase() !== reqPrimary.toLowerCase()) {
+        const msg = `Font "${reqPrimary}" unavailable in Figma; substituted "${resolvedFont.family} ${resolvedFont.style}".`
+        if (!warnings.includes(msg)) warnings.push(msg)
+      }
 
       const fontSize = Math.max(8, Math.min(200, Math.round((parsePx(st.fontSize, 14) ?? 14) * scale)))
       textNode.fontSize = fontSize
@@ -328,6 +333,7 @@ export async function importWebsiteCapture(
 
       const align = String(st.textAlign || 'left').toLowerCase()
       textNode.textAlignHorizontal = align === 'center' ? 'CENTER' : align === 'right' ? 'RIGHT' : 'LEFT'
+      try { textNode.textAlignVertical = 'TOP' } catch {}
 
       if (st.textDecoration?.line) {
         const lineStr = st.textDecoration.line.toLowerCase()
@@ -574,8 +580,9 @@ export async function importWebsiteCapture(
       try { frame.blendMode = blend } catch {}
     }
 
-    // Safe Auto Layout inference vs exact relative x/y positioning
-    const rawAuto = !isRoot && node.type === 'container' ? inferAutoLayout(node, scale) : null
+    // Safe Auto Layout inference vs exact relative x/y positioning (Fixed overlays frame never uses Auto Layout)
+    const isFixedFrame = Boolean((node as { isFixedOverlayFrame?: boolean }).isFixedOverlayFrame) || st.position === 'fixed'
+    const rawAuto = !isRoot && !isFixedFrame && node.type === 'container' ? inferAutoLayout(node, scale) : null
     const auto = rawAuto && shouldApplyAutoLayout(node, rawAuto, scale) ? rawAuto : null
     if (auto) {
       frame.layoutMode = auto.layoutMode

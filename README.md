@@ -40,10 +40,12 @@
 
 - **1,975 Native Figma Components (`src/plugin/builders`, `src/catalog`)**
   Combines `792` core Component shelf & shadcn/ui compositions with `1,183` deduplicated components from [keenthemes/reui](https://github.com/keenthemes/reui) (MIT License) &mdash; including data grids, kanban boards, gantt timelines, filters, steppers, charts, calendars, forms, and overlays &mdash; with **Light/Dark** theme presets and `ComponentSet` variant support.
-- **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v1.1.0)**
-  Tampermonkey userscript that preserves WebGL buffers (`preserveDrawingBuffer`), auto-scrolls pages & expands inner scrollers, deduplicates sticky headers, normalizes `OKLCH`/linear/radial/conic gradients, expands SVG `<use>` sprites, converts WebP/AVIF & CSS masks into Figma-compatible assets, and exports clean JSON for Figma.
+- **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v2.0.0)**
+  Modular Tampermonkey userscript (`src/userscript/`) with `@run-at document-start` hooks (`preserveDrawingBuffer`, GSAP/ScrollTrigger traps, `IntersectionObserver` tracking, CSS transition listeners), multi-step scroll warm-up & WAAPI/GSAP resting-state freeze, `Range.getClientRects()` per-line text placement, baked transforms, `"Fixed overlays"` framing, `figma-export-report.json` verification, and clean JSON export for Figma.
+- **Export as Code (`index.html` + `styles.css` + `script.js` + `assets/`)**
+  Exports any webpage in **Static mode** (stabilized DOM without framework runtimes) or **Live mode** (rewritten local scripts), with **Code only**, **Code + assets ZIP**, or **Assets only** (checkbox preview grid), real CSSOM + cross-origin `@font-face`/`@media`/`@keyframes` extraction, recorded animation replay, and an automated `fidelity-report.md`.
 - **AI Agent Spec Export (`.md`)**
-  Distills extracted palette tokens, gradients, typography scales, spacing rules, section hierarchy, and clean media references into a compact Markdown design spec ready for Cursor, Claude, Antigravity, or v0.
+  Distills stabilized section visual composition, parent-child layout hierarchy, overlapping/fixed layers, palette tokens, gradients, typography scales, and asset context into a structured Markdown design spec for Cursor, Claude, Antigravity, or v0.
 - **Category-Wise GitHub Lazy Cache (`registry/`, `src/registry/githubCache.ts`)**
   Registry data is sharded into `69` chunks (`30` components per file) across `9` categories (`registry/categories/<category>/chunk-XX.json`) and fetched through static CDN mirrors (`jsDelivr` + `raw.githubusercontent.com`) into `figma.clientStorage`. Users only cache the categories they browse without hitting GitHub API rate limits.
 - **Companion Setup Site (`index.html`, `site/`)**
@@ -81,8 +83,8 @@
 
 1. Open the setup site at [`https://aaryanbanskota.github.io/Component-shelf-/`](https://aaryanbanskota.github.io/Component-shelf-/) (also linked directly inside the plugin's **Website** tab).
 2. Install **Tampermonkey** using the browser-specific store link detected in Step 01, then click **Install script** to load [`scripts/component-shelf-capture.user.js`](https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js).
-3. Visit any webpage, open the floating mascot launcher, and run **Scroll & Snap Whole Site**.
-4. Import the generated `.json` inside **Component shelf → Website** in Figma, or click **Copy AI Agent Spec (.md)** to hand the design spec to a coding agent.
+3. Visit any webpage, open the floating **Components** launcher (`[Snapshot] [Figma] [AI Spec] [Export Code]`), and use the desired mode (always with permission on sites you own or are authorized to copy).
+4. Import `.json` inside **Component shelf → Website** in Figma, copy the **AI Agent Spec (`.md`)**, or download a static/live clone ZIP (`index.html`, `styles.css`, `script.js`, `animations.json`, `fidelity-report.md`, `assets/`).
 
 ## Project Layout
 
@@ -97,13 +99,15 @@
 │   ├── plugin/                             # Figma sandbox entry & Auto Layout builders
 │   ├── registry/githubCache.ts             # Category-wise GitHub CDN fetcher + clientStorage cache
 │   ├── ui/                                 # Plugin UI, filters, website capture & .make importer
+│   ├── userscript/                         # v2.0.0 modular userscript (capture, stabilize, css, dom, assets, animations, export, ui, report)
 │   └── websiteCapture/                     # Validator, CSS/gradient/shadow mappers, node builder & AI spec
+├── harness/                                # Playwright multi-viewport fidelity harness & verification reports
 ├── registry/
 │   ├── index.json                          # Registry manifest, category totals & chunk hashes
 │   └── categories/                         # Per-category JSON chunks (30 components/chunk)
 ├── scripts/
-│   ├── build.mjs                           # Builds code.js, ui.html, and registry chunks
-│   ├── component-shelf-capture.user.js     # Tampermonkey capture script (v1.1.0)
+│   ├── build.mjs                           # Bundles code.js, ui.html, userscript (.user.js), and registry chunks
+│   ├── component-shelf-capture.user.js     # Built Tampermonkey userscript (v2.0.0)
 │   ├── export-registry.mjs                 # Generates category-sharded registry/ chunks
 │   ├── import-reui.mjs                     # Imports & deduplicates reui component catalog entries
 │   ├── test-website-capture.mjs            # Capture, registry, userscript & setup site test suite
@@ -114,7 +118,7 @@
 ## Development & Verification
 
 ```bash
-# Typecheck, bundle code.js & ui.html, and rebuild registry/ chunks
+# Typecheck (plugin + userscript), bundle code.js, ui.html & userscript, rebuild registry/
 npm run build
 
 # Run capture, registry, userscript, and setup site tests
@@ -123,9 +127,17 @@ npm run test:capture
 # Verify all 1,975 catalog definitions (single Light/Dark + ComponentSets)
 node scripts/verify-all.mjs
 
+# Run automated multi-viewport Playwright fidelity verification across the 10-site matrix
+cd harness && npm install && node verify-fidelity.mjs
+
 # Start the local preview workbench at http://127.0.0.1:4173
 npm run preview
 ```
+
+### Known Limitations
+- **Cross-origin / bot-protected sites & closed shadow roots**: Sites behind strict WAF/bot protection may time out or block navigation, and closed `ShadowRoot` trees cannot be inspected from userland scripts.
+- **Fonts & Figma substitution**: Fonts loaded via non-CORS styles or absent from Figma Desktop are flagged in `figma-export-report.json` / `fidelity-report.md` rather than silently substituted.
+- **SPA client routing in Static mode**: Server/client runtime bundles are stripped in Static mode; multi-page client navigation or API-backed dynamic state requires Live mode (where offline CORS/API stubs may still limit dynamic data).
 
 ### GitHub Pages Hosting
 

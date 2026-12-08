@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Component Shelf — Website Capture
 // @namespace    https://component-shelf.local/
-// @version      1.1.0
+// @version      2.0.0
 // @author       Aaryan Banskota
-// @description  Component shelf Website Capture mascot. High-fidelity universal DOM/JS/SPA/ShadowDOM/SVG/WebGL capture with deep behavioral, scroll, animation, interaction, asset & Part A–J AI Design Spec export.
+// @description  Component shelf capture & code exporter: Stabilized DOM/Figma snapshots, Part A–J AI Design Specs, and Export as Code (Static/Live HTML+CSS+JS+Assets ZIP).
 // @icon         https://aaryanbanskota.github.io/Component-shelf-/assets/logo-only.png
 // @homepageURL  https://aaryanbanskota.github.io/Component-shelf-/
 // @supportURL   https://github.com/Aaryanbanskota/Component-shelf-/issues
@@ -12,74 +12,136 @@
 // @match        http://*/*
 // @match        https://*/*
 // @noframes
+// @require      https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js
 // @grant        GM_setClipboard
 // @grant        GM_xmlhttpRequest
+// @grant        GM_download
+// @grant        GM_setValue
+// @grant        GM_getValue
 // @grant        unsafeWindow
 // @connect      *
 // @run-at       document-start
 // ==/UserScript==
-/* global GM_setClipboard, GM_xmlhttpRequest, unsafeWindow */
-
+/* global JSZip, GM_setClipboard, GM_xmlhttpRequest, GM_download, GM_setValue, GM_getValue, unsafeWindow */
+/* eslint-disable no-var */
+"use strict";
 (() => {
-  "use strict";
-  if (window.top !== window.self || document.getElementById("cs-host")) return;
-
-  // Enable preserveDrawingBuffer on WebGL/WebGL2/Three.js/Spline canvases BEFORE page JS runs!
-  try {
-    const pageWin = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-    const proto = pageWin && pageWin.HTMLCanvasElement && pageWin.HTMLCanvasElement.prototype;
-    if (proto && !proto.__csPatched) {
-      const origGetCtx = proto.getContext;
-      proto.getContext = function (type, attrs) {
-        if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
-          attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
-        }
-        return origGetCtx.call(this, type, attrs);
-      };
-      proto.__csPatched = true;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __esm = (fn, res, err) => function __init() {
+    if (err) throw err[0];
+    try {
+      return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+    } catch (e) {
+      throw err = [e], e;
     }
-  } catch (_) {}
+  };
+  var __commonJS = (cb, mod) => function __require() {
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
+  };
 
-  function boot() {
-    if (document.getElementById("cs-host")) return;
-
-  /* ───────────────────────── constants ───────────────────────── */
-  const FORMAT = "component-shelf-site-capture";
-  const VERSION = 2;
-  const SCANNER = "1.1.0";
-  const MAX_NODES = 60000, MAX_DEPTH = 150;
-  const HARVEST_NODES = 20000, HARVEST_ITEMS = 4000;
-  const SETTLE_MIN = 160, SETTLE_MAX = 1400, MAX_STEPS = 200;
-  const IMG_MAX = 10 * 1024 * 1024, IMG_TIMEOUT = 20000, POOL = 8;
-  const SVG_NS = "http://www.w3.org/2000/svg";
-  const SKIP = new Set(["SCRIPT","STYLE","NOSCRIPT","TEMPLATE","META","LINK","HEAD","TITLE","BASE","SOURCE","TRACK","PARAM","BR","WBR","DATALIST","AREA","MAP"]);
-  const REPLACED = new Set(["img","video","canvas","iframe","input","textarea","select","object","embed"]);
-
-  /* ───────────────────────── helpers ───────────────────────── */
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : 0; };
-  const tidy = s => (s || "").replace(/\s+/g, " ").trim();
-  const r2 = v => Math.round(v * 100) / 100;
-  let S = 1;                                   // output scale (devicePixelRatio, same convention as v1)
-  const P = v => r2(v * S);
-  class Cancel extends Error {}
-  let cancelled = false;
-  const checkCancel = () => { if (cancelled) throw new Cancel("cancelled"); };
-
-  const cvs = document.createElement("canvas"); cvs.width = cvs.height = 1;
-  const g2 = cvs.getContext("2d", { willReadFrequently: true });
-  const colorCache = new Map();
+  // src/userscript/utils.ts
+  function createLogger() {
+    const entries = [];
+    const push = (level, msg) => {
+      const time = (/* @__PURE__ */ new Date()).toISOString().slice(11, 19);
+      entries.push({ level, time, message: msg });
+    };
+    return {
+      info: (m) => push("info", m),
+      warn: (m) => push("warn", m),
+      error: (m) => push("error", m),
+      getEntries: () => [...entries]
+    };
+  }
+  function stableCssSelector(el) {
+    if (!el || el.nodeType !== 1) return "";
+    if (el === document.documentElement) return "html";
+    if (el === document.body) return "body";
+    if (el.id && /^[A-Za-z_][\w-]*$/.test(el.id)) {
+      try {
+        if (document.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) {
+          return `#${CSS.escape(el.id)}`;
+        }
+      } catch {
+      }
+    }
+    const parts = [];
+    let cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
+      if (cur.id && /^[A-Za-z_][\w-]*$/.test(cur.id)) {
+        try {
+          if (document.querySelectorAll(`#${CSS.escape(cur.id)}`).length === 1) {
+            parts.unshift(`#${CSS.escape(cur.id)}`);
+            break;
+          }
+        } catch {
+        }
+      }
+      const tag = cur.tagName.toLowerCase();
+      const parent = cur.parentElement;
+      if (!parent) {
+        parts.unshift(tag);
+        break;
+      }
+      const siblings = Array.from(parent.children).filter((s) => s.tagName === cur.tagName);
+      if (siblings.length === 1) {
+        parts.unshift(tag);
+      } else {
+        const idx = siblings.indexOf(cur) + 1;
+        parts.unshift(`${tag}:nth-of-type(${idx})`);
+      }
+      cur = parent;
+      if (cur === document.body) {
+        parts.unshift("body");
+        break;
+      }
+    }
+    return parts.join(" > ");
+  }
+  function resolveUrl(raw, base = document.baseURI) {
+    if (!raw) return "";
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.startsWith("#") || /^(?:javascript|mailto|tel|about):/i.test(trimmed)) return "";
+    if (/^(?:data|blob):/i.test(trimmed)) return trimmed;
+    try {
+      return new URL(trimmed, base).href;
+    } catch {
+      return trimmed;
+    }
+  }
+  function isFullscreenOverlay(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const cs = getComputedStyle(el);
+    if (cs.position !== "fixed") return false;
+    const r = el.getBoundingClientRect();
+    const idCls = `${el.id || ""} ${typeof el.className === "string" ? el.className : ""}`;
+    return r.width >= window.innerWidth * 0.85 && r.height >= window.innerHeight * 0.85 && (cs.pointerEvents === "none" || /preloader|loader|splash/i.test(idCls));
+  }
   function normColor(c) {
     if (!c || c === "transparent") return null;
-    if (/^rgba?\([^/]*,/.test(c)) return (/^rgba/.test(c) && /,\s*0\)$/.test(c)) ? null : c;
-    if (colorCache.has(c)) return colorCache.get(c);
-    let v;
+    if (/^rgba?\([^/]*,/.test(c)) {
+      return /^rgba/.test(c) && /,\s*0\)$/.test(c) ? null : c;
+    }
+    if (colorCache.has(c)) return colorCache.get(c) ?? null;
+    let v = c;
     try {
-      g2.clearRect(0, 0, 1, 1); g2.fillStyle = "#000"; g2.fillStyle = c; g2.fillRect(0, 0, 1, 1);
-      const d = g2.getImageData(0, 0, 1, 1).data;
-      v = d[3] === 0 ? null : `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${+(d[3] / 255).toFixed(3)})`;
-    } catch (_) { v = c; }
-    colorCache.set(c, v); return v;
+      if (colorCtx) {
+        colorCtx.clearRect(0, 0, 1, 1);
+        colorCtx.fillStyle = "#000";
+        colorCtx.fillStyle = c;
+        colorCtx.fillRect(0, 0, 1, 1);
+        const d = colorCtx.getImageData(0, 0, 1, 1).data;
+        v = d[3] === 0 ? null : `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${+(d[3] / 255).toFixed(3)})`;
+      }
+    } catch {
+      v = c;
+    }
+    colorCache.set(c, v);
+    return v;
   }
   function normColorsInCss(str, currentCol) {
     if (!str || str === "none") return str;
@@ -87,14 +149,24 @@
       str = str.replace(/currentcolor/gi, normColor(currentCol) || currentCol);
     }
     const fns = /(?:oklch|oklab|lch|lab|hsla?|color-mix|color)\(/gi;
-    let out = "", idx = 0, m;
-    while ((m = fns.exec(str))) {
+    let out = "";
+    let idx = 0;
+    let m;
+    while (m = fns.exec(str)) {
       if (m.index < idx) continue;
       out += str.slice(idx, m.index);
-      let start = m.index, i = m.index + m[0].length - 1, depth = 0;
+      const start = m.index;
+      let i = m.index + m[0].length - 1;
+      let depth = 0;
       for (; i < str.length; i++) {
         if (str[i] === "(") depth++;
-        else if (str[i] === ")") { depth--; if (depth === 0) { i++; break; } }
+        else if (str[i] === ")") {
+          depth--;
+          if (depth === 0) {
+            i++;
+            break;
+          }
+        }
       }
       const token = str.slice(start, i);
       out += normColor(token) || token;
@@ -103,39 +175,30 @@
     }
     return out + str.slice(idx);
   }
-  const hasPuaGlyph = s => /[\uE000-\uF8FF\u{F0000}-\u{FFFFD}]/u.test(s || "");
-  function rasterizeIconText(txt, cs, bw, bh) {
-    if (!txt || bw <= 0 || bh <= 0 || bw > 256 || bh > 256) return null;
-    try {
-      const dpi = Math.max(2, Math.min(3, S || 1));
-      const pad = 4;
-      const cw = Math.max(8, Math.ceil((bw + pad * 2) * dpi));
-      const ch = Math.max(8, Math.ceil((bh + pad * 2) * dpi));
-      const c = document.createElement("canvas");
-      c.width = cw; c.height = ch;
-      const cx = c.getContext("2d");
-      if (!cx) return null;
-      cx.scale(dpi, dpi);
-      cx.font = `${cs.fontStyle || "normal"} ${cs.fontWeight || "400"} ${cs.fontSize || "16px"} ${cs.fontFamily || "sans-serif"}`;
-      cx.textAlign = "center";
-      cx.textBaseline = "middle";
-      cx.fillStyle = normColor(cs.webkitTextFillColor) || normColor(cs.color) || "rgb(17, 24, 39)";
-      cx.fillText(txt, (bw + pad * 2) / 2, (bh + pad * 2) / 2);
-      const data = cx.getImageData(0, 0, cw, ch).data;
-      let ink = false;
-      for (let i = 3; i < data.length; i += 4) { if (data[i] > 8) { ink = true; break; } }
-      if (!ink) return null;
-      return c.toDataURL("image/png");
-    } catch (_) { return null; }
-  }
-  function splitTop(str) {
-    const out = []; let depth = 0, cur = "", q = null;
+  function splitTopLevel(str) {
+    const out = [];
+    let depth = 0;
+    let cur = "";
+    let q = null;
     for (const ch of String(str || "")) {
-      if (q) { cur += ch; if (ch === q) q = null; continue; }
-      if (ch === '"' || ch === "'") { q = ch; cur += ch; continue; }
+      if (q) {
+        cur += ch;
+        if (ch === q) q = null;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        q = ch;
+        cur += ch;
+        continue;
+      }
       if (ch === "(") depth++;
       if (ch === ")") depth--;
-      if (ch === "," && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch;
+      if (ch === "," && depth === 0) {
+        out.push(cur.trim());
+        cur = "";
+      } else {
+        cur += ch;
+      }
     }
     if (cur.trim()) out.push(cur.trim());
     return out;
@@ -143,871 +206,1510 @@
   function parseMatrix(t) {
     if (!t || t === "none") return null;
     const m = t.match(/^matrix\(([^)]+)\)$/);
-    if (m) { const a = m[1].split(",").map(Number); return { a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], f: a[5] }; }
+    if (m) {
+      const a = m[1].split(",").map(Number);
+      return { a: a[0], b: a[1], c: a[2], d: a[3], e: a[4], f: a[5] };
+    }
     const m3 = t.match(/^matrix3d\(([^)]+)\)$/);
-    if (m3) { const a = m3[1].split(",").map(Number); return { a: a[0], b: a[1], c: a[4], d: a[5], e: a[12], f: a[13] }; }
+    if (m3) {
+      const a = m3[1].split(",").map(Number);
+      return { a: a[0], b: a[1], c: a[4], d: a[5], e: a[12], f: a[13] };
+    }
     return null;
   }
-  const applyTT = (s, tt) => tt === "uppercase" ? s.toUpperCase() : tt === "lowercase" ? s.toLowerCase()
-    : tt === "capitalize" ? s.replace(/(^|[\s\-_(])(\p{L})/gu, (_, p, c) => p + c.toUpperCase()) : s;
-  const textKey = el => `${el.tagName}|${(el.getAttribute("class") || "").slice(0, 60)}|${tidy(el.textContent).slice(0, 80)}`;
-  const hasContent = el => !!tidy(el.textContent) || !!el.querySelector("img,svg,canvas,video,picture,input,textarea,select");
-  function measure(text, cs) {
-    try {
-      g2.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-      return g2.measureText(text).width + num(cs.letterSpacing) * text.length;
-    } catch (_) { return num(cs.fontSize) * 0.55 * text.length; }
-  }
-
-  /* ───────────────────────── UI (closed shadow DOM, never captured) ───────────────────────── */
-  const UI_CSS = `
-  :host{all:initial}
-  *{box-sizing:border-box}
-  .hidden{display:none!important}
-  .launcher{
-    position:fixed;right:20px;bottom:20px;width:48px;height:48px;display:grid;place-items:center;
-    border:1px solid rgba(15,23,42,.12);border-radius:14px;cursor:pointer;padding:0;
-    background:#ffffff;color:#0f172a;
-    box-shadow:0 12px 30px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);
-    transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,border-color .16s ease;
-  }
-  .launcher svg{width:32px;height:32px;display:block}
-  .launcher:hover{transform:translateY(-2px) scale(1.03);border-color:#0f172a;box-shadow:0 16px 36px rgba(15,23,42,.2)}
-  .box{
-    position:fixed;right:20px;bottom:20px;width:360px;background:#ffffff;color:#0f172a;
-    border:1px solid #e2e8f0;border-radius:16px;
-    box-shadow:0 24px 60px rgba(15,23,42,.16),0 4px 16px rgba(15,23,42,.06);
-    font:12.5px/1.45 'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
-    overflow:hidden;-webkit-font-smoothing:antialiased;
-  }
-  .head{
-    display:flex;align-items:center;gap:10px;padding:13px 15px;
-    background:#ffffff;border-bottom:1px solid #f1f5f9;
-  }
-  .mark{
-    width:28px;height:28px;border-radius:8px;background:#ffffff;border:1px solid #e2e8f0;
-    display:grid;place-items:center;flex-shrink:0;overflow:hidden;
-    box-shadow:0 1px 2px rgba(15,23,42,.05);
-  }
-  .mark svg{width:22px;height:22px;display:block}
-  .title-col{min-width:0;flex:1}
-  .title-top{display:flex;align-items:center;gap:6px}
-  .name{font-weight:700;font-size:13px;letter-spacing:-.01em;color:#0f172a;white-space:nowrap}
-  .pill{
-    display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:600;
-    background:#eff6ff;border:1px solid #bfdbfe;color:#0284c7;white-space:nowrap;
-  }
-  .host{font-size:10.5px;color:#64748b;max-width:210px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .close-btn{
-    width:28px;height:28px;display:grid;place-items:center;border-radius:8px;
-    border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:15px;line-height:1;
-    cursor:pointer;transition:all .12s ease;flex-shrink:0;font-family:inherit;
-  }
-  .close-btn:hover{background:#f1f5f9;color:#0f172a;border-color:#cbd5e1}
-  .body{padding:13px 15px;display:flex;flex-direction:column;gap:11px;background:#ffffff}
-  .seg{
-    display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:10px;
-    background:#f1f5f9;border:1px solid #e2e8f0;
-  }
-  .seg button{
-    border:0;border-radius:7px;padding:6px 10px;background:transparent;color:#64748b;
-    font:500 11.5px/1.2 inherit;cursor:pointer;transition:all .14s ease;
-  }
-  .seg button.active{
-    background:#ffffff;color:#0f172a;font-weight:600;
-    box-shadow:0 1px 3px rgba(15,23,42,.1),0 1px 1px rgba(15,23,42,.05);
-  }
-  .panel{
-    padding:11px 12px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:11px;
-  }
-  .state{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:12px;color:#0f172a}
-  .pct{
-    padding:1px 7px;border-radius:99px;background:#ffffff;border:1px solid #e2e8f0;
-    color:#0284c7;font-variant-numeric:tabular-nums;font-size:10.5px;font-weight:600;
-  }
-  .track{height:6px;border-radius:99px;background:#e2e8f0;margin:8px 0 7px;overflow:hidden}
-  .bar{height:100%;width:0;background:linear-gradient(90deg,#0d99ff,#38bdf8);border-radius:99px;transition:width .18s ease}
-  .detail{font-size:11px;color:#64748b;min-height:28px;line-height:1.4}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
-  .stat{
-    background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:7px 8px;
-  }
-  .stat b{display:block;font-size:13.5px;font-weight:700;color:#0f172a;font-variant-numeric:tabular-nums;line-height:1.2}
-  .stat span{font-size:9.5px;font-weight:500;color:#64748b}
-  .opts{
-    display:flex;flex-direction:column;gap:8px;padding:10px 12px;
-    border-radius:11px;background:#f8fafc;border:1px solid #e2e8f0;
-  }
-  .opt-row{
-    display:flex;align-items:center;justify-content:space-between;gap:10px;
-    font-size:11.5px;font-weight:500;color:#1e293b;cursor:pointer;user-select:none;
-  }
-  .opt-row input{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
-  .sw{
-    position:relative;width:32px;height:18px;border-radius:99px;background:#cbd5e1;
-    flex-shrink:0;transition:background .15s ease;
-  }
-  .sw::after{
-    content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;
-    background:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.2);transition:transform .15s ease;
-  }
-  .opt-row input:checked + .sw{background:#0d99ff}
-  .opt-row input:checked + .sw::after{transform:translateX(14px)}
-  details.adv{font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:7px}
-  details.adv summary{cursor:pointer;font-weight:500;color:#475569;list-style:none;display:flex;align-items:center;justify-content:space-between}
-  details.adv summary::-webkit-details-marker{display:none}
-  details.adv[open] .adv-body{margin-top:8px;display:flex;flex-direction:column;gap:6px}
-  .adv-note{font-size:10px;color:#64748b;line-height:1.35}
-  .footer{
-    padding:12px 15px 14px;border-top:1px solid #f1f5f9;background:#f8fafc;
-    display:flex;flex-direction:column;gap:7px;
-  }
-  button.primary-cta{
-    width:100%;height:37px;border:0;border-radius:9px;background:#0f172a;color:#ffffff;
-    font:600 12.5px/1 inherit;cursor:pointer;transition:background .12s ease,transform .1s ease;
-    box-shadow:0 1px 2px rgba(15,23,42,.15);
-  }
-  button.primary-cta:hover:not(:disabled){background:#1e293b}
-  button.primary-cta:active:not(:disabled){transform:scale(.99)}
-  button.primary-cta.stop{background:#dc2626;color:#ffffff}
-  button.primary-cta:disabled,button.chip:disabled{opacity:.45;cursor:not-allowed}
-  .pair{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-  button.chip{
-    height:31px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;
-    font:500 11.5px/1 inherit;cursor:pointer;transition:all .12s ease;
-  }
-  button.chip:hover:not(:disabled){border-color:#0f172a;background:#f8fafc}
-  button.ai-btn{
-    width:100%;height:31px;display:flex;align-items:center;justify-content:center;gap:5px;
-    border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:600;border-radius:8px;
-  }
-  button.ai-btn:hover:not(:disabled){border-color:#0d99ff;background:#e0f2fe}
-  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:7px;vertical-align:middle}
-  .dot.on{background:#0d99ff;box-shadow:0 0 0 3px rgba(13,153,255,.2)}
-  `;
-  const host = document.createElement("div");
-  host.id = "cs-host";
-  host.style.cssText = "all:initial;position:fixed;right:0;bottom:0;width:0;height:0;z-index:2147483647;";
-  const sh = host.attachShadow({ mode: "closed" });
-  sh.innerHTML = `<style>${UI_CSS}</style>
-    <button class="launcher" id="launcher" title="Open Component shelf Capture" aria-label="Component shelf Capture"><svg viewBox="0 0 128 128" fill="none" aria-hidden="true"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></button>
-    <div class="box hidden" id="box">
-      <div class="head">
-        <div class="mark" aria-hidden="true"><svg viewBox="0 0 128 128" fill="none" aria-hidden="true"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></div>
-        <div class="title-col">
-          <div class="title-top"><span class="name">Component shelf</span><span class="pill">v1.1</span></div>
-          <div class="host" id="hostname"></div>
-        </div>
-        <button class="close-btn" id="close" type="button" title="Minimize">×</button>
-      </div>
-      <div class="body">
-        <div class="seg" role="tablist" aria-label="Capture scope">
-          <button type="button" id="mode-full" class="active">Full Page</button>
-          <button type="button" id="mode-view">Visible Viewport</button>
-        </div>
-        <div class="panel">
-          <div class="state"><span><i class="dot" id="dot"></i><span id="state">Ready to capture</span></span><span class="pct" id="pct">0%</span></div>
-          <div class="track"><div class="bar" id="bar"></div></div>
-          <div class="detail" id="detail">Scrolls the full site cleanly, preserves layout &amp; exports editable Figma layers.</div>
-        </div>
-        <div class="stats">
-          <div class="stat"><b id="s-el">0</b><span>Elements</span></div>
-          <div class="stat"><b id="s-tx">0</b><span>Text</span></div>
-          <div class="stat"><b id="s-im">0</b><span>Media</span></div>
-          <div class="stat"><b id="s-sv">0</b><span>Vectors</span></div>
-        </div>
-        <div class="opts">
-          <label class="opt-row"><span>Auto-scroll whole website &amp; snap</span><input type="checkbox" id="autoscroll" checked><span class="sw"></span></label>
-          <label class="opt-row"><span>Embed CORS-safe images (no popup)</span><input type="checkbox" id="embed" checked><span class="sw"></span></label>
-          <details class="adv">
-            <summary><span>Advanced CDN options</span><span>▾</span></summary>
-            <div class="adv-body">
-              <label class="opt-row"><span>Tampermonkey proxy (blocked CDNs)</span><input type="checkbox" id="gmproxy"><span class="sw"></span></label>
-              <div class="adv-note">Off by default so Tampermonkey won’t prompt for cross-origin permissions; Figma loads remaining HTTPS images directly.</div>
-            </div>
-          </details>
-        </div>
-      </div>
-      <div class="footer">
-        <button class="primary-cta" id="scan" type="button">Scroll &amp; Snap Whole Site</button>
-        <div class="pair">
-          <button class="chip" id="download" type="button" disabled>Download .json</button>
-          <button class="chip" id="copy" type="button" disabled>Copy JSON</button>
-        </div>
-        <button class="chip ai-btn" id="aispec" type="button" disabled title="Copy compact Markdown Design Spec for Antigravity, Cursor, Claude, or v0 to replicate this website">✦ Copy AI Agent Spec (.md)</button>
-      </div>
-    </div>`;
-  (document.documentElement || document.body).appendChild(host);
-  const $ = id => sh.getElementById(id);
-  $("hostname").textContent = location.hostname;
-  const hideHost = on => on ? host.style.setProperty("display", "none", "important") : host.style.removeProperty("display");
-
-  let result = null, busy = false, captureMode = "full";
-  const syncModeUI = () => {
-    const full = captureMode === "full";
-    $("mode-full").classList.toggle("active", full);
-    $("mode-view").classList.toggle("active", !full);
-    $("autoscroll").checked = full;
-    $("scan").textContent = full ? "Scroll & Snap Whole Site" : "Capture Visible Viewport";
-  };
-  $("launcher").addEventListener("click", () => { $("box").classList.remove("hidden"); $("launcher").classList.add("hidden"); });
-  $("close").addEventListener("click", () => { $("box").classList.add("hidden"); $("launcher").classList.remove("hidden"); });
-  $("mode-full").addEventListener("click", () => { if (!busy) { captureMode = "full"; syncModeUI(); } });
-  $("mode-view").addEventListener("click", () => { if (!busy) { captureMode = "viewport"; syncModeUI(); } });
-  $("autoscroll").addEventListener("change", () => {
-    if (busy) return;
-    captureMode = $("autoscroll").checked ? "full" : "viewport";
-    syncModeUI();
-  });
-  syncModeUI();
-
-  function progress(p, state, detail) {
-    $("pct").textContent = `${Math.round(p)}%`;
-    $("bar").style.width = `${p}%`;
-    $("state").textContent = state;
-    $("detail").textContent = detail || "";
-    $("dot").classList.toggle("on", busy);
-  }
-
-  /* ───────────────────────── scroll engine ───────────────────────── */
-  const scrollEl = () => document.scrollingElement || document.documentElement;
-  const getY = en => en.isWin ? window.scrollY : en.el.scrollTop;
-  const getX = en => en.isWin ? window.scrollX : en.el.scrollLeft;
-  const viewH = en => en.isWin ? window.innerHeight : en.el.clientHeight;
-  const viewW = en => en.isWin ? window.innerWidth : en.el.clientWidth;
-  const maxY = en => Math.max(0, en.isWin ? scrollEl().scrollHeight - window.innerHeight : en.el.scrollHeight - en.el.clientHeight);
-  const maxX = en => Math.max(0, en.isWin ? scrollEl().scrollWidth - window.innerWidth : en.el.scrollWidth - en.el.clientWidth);
-  function goto(en, x, y) {
-    if (en.isWin) {
-      try { window.scrollTo({ left: x, top: y, behavior: "instant" }); } catch (_) { window.scrollTo(x, y); }
-      const se = scrollEl();
-      if (se && Math.abs((se.scrollTop || 0) - y) > 2) se.scrollTop = y;
-      if (document.documentElement && Math.abs((document.documentElement.scrollTop || 0) - y) > 2) document.documentElement.scrollTop = y;
-      if (document.body && Math.abs((document.body.scrollTop || 0) - y) > 2) document.body.scrollTop = y;
-    } else {
-      try { en.el.scrollTo({ left: x, top: y, behavior: "instant" }); }
-      catch (_) { en.el.scrollLeft = x; en.el.scrollTop = y; }
-      if (Math.abs((en.el.scrollTop || 0) - y) > 2) en.el.scrollTop = y;
-    }
-  }
-  function settle(min = SETTLE_MIN, max = SETTLE_MAX) {
-    return new Promise(res => {
-      const start = performance.now(); let last = start;
-      const mo = new MutationObserver(() => { last = performance.now(); });
-      mo.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-      const tick = () => {
-        const now = performance.now();
-        if (now - start >= max || (now - start >= min && now - last >= min)) { mo.disconnect(); res(); }
-        else setTimeout(tick, 40);
-      };
-      setTimeout(tick, min);
+  function gmFetchBlob(url, opts = {}) {
+    const timeoutMs = opts.timeoutMs ?? 2e4;
+    const retries = opts.retries ?? 2;
+    const referer = opts.referer ?? location.href;
+    const attempt = (n) => new Promise((resolve, reject) => {
+      if (typeof GM_xmlhttpRequest === "function") {
+        GM_xmlhttpRequest({
+          method: "GET",
+          url,
+          responseType: "blob",
+          timeout: timeoutMs,
+          headers: { Accept: "*/*", Referer: referer },
+          onload: (res) => {
+            if (res.status >= 200 && res.status < 300 && res.response) {
+              const ctMatch = (res.responseHeaders || "").match(/content-type:\s*([^\r\n;]+)/i);
+              const ct = (res.response.type || (ctMatch ? ctMatch[1] : "") || "").trim().toLowerCase();
+              resolve({ blob: res.response, contentType: ct, finalUrl: res.finalUrl || url });
+            } else {
+              reject(new Error(`HTTP ${res.status}`));
+            }
+          },
+          onerror: () => reject(new Error("Network error")),
+          ontimeout: () => reject(new Error("Request timeout"))
+        });
+      } else {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), timeoutMs);
+        fetch(url, { mode: "cors", credentials: "omit", signal: ctl.signal }).then(async (r) => {
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          const blob = await r.blob();
+          const ct = (r.headers.get("content-type") || blob.type || "").split(";")[0].trim().toLowerCase();
+          resolve({ blob, contentType: ct, finalUrl: r.url || url });
+        }).catch(reject).finally(() => clearTimeout(timer));
+      }
+    }).catch(async (err) => {
+      if (n < retries) {
+        await sleep(300 * Math.pow(2, n));
+        return attempt(n + 1);
+      }
+      throw err;
     });
+    return attempt(0);
   }
-  function findScrollers(done) {
-    const out = [], se = scrollEl();
-    for (const el of document.querySelectorAll("*")) {
-      if (done.has(el) || el === se || el.id === "cs-host") continue;
-      if (/^(TEXTAREA|SELECT|INPUT)$/.test(el.tagName)) continue;
-      const cs = getComputedStyle(el);
-      const oy = /(auto|scroll|overlay)/.test(cs.overflowY), ox = /(auto|scroll|overlay)/.test(cs.overflowX);
-      if (!oy && !ox) continue;
-      if (cs.display === "none" || cs.visibility === "hidden") continue;
-      const v = oy && el.scrollHeight - el.clientHeight > 8 && el.clientHeight > 30;
-      const h = ox && el.scrollWidth - el.clientWidth > 8 && el.clientWidth > 30;
-      if (v || h) out.push({ el, isWin: false, v, h, harvest: null });
+  var SVG_NS, SKIP_TAGS, REPLACED_TAGS, sleep, waitRaf2, num, r2, tidy, CancelError, colorCanvas, colorCtx, colorCache;
+  var init_utils = __esm({
+    "src/userscript/utils.ts"() {
+      "use strict";
+      SVG_NS = "http://www.w3.org/2000/svg";
+      SKIP_TAGS = /* @__PURE__ */ new Set([
+        "SCRIPT",
+        "STYLE",
+        "NOSCRIPT",
+        "TEMPLATE",
+        "META",
+        "LINK",
+        "HEAD",
+        "TITLE",
+        "BASE",
+        "SOURCE",
+        "TRACK",
+        "PARAM",
+        "BR",
+        "WBR",
+        "DATALIST",
+        "AREA",
+        "MAP"
+      ]);
+      REPLACED_TAGS = /* @__PURE__ */ new Set([
+        "img",
+        "video",
+        "canvas",
+        "iframe",
+        "input",
+        "textarea",
+        "select",
+        "object",
+        "embed"
+      ]);
+      sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      waitRaf2 = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      num = (v) => {
+        const n = parseFloat(String(v ?? ""));
+        return Number.isFinite(n) ? n : 0;
+      };
+      r2 = (v) => Math.round(v * 100) / 100;
+      tidy = (s) => String(s || "").replace(/\s+/g, " ").trim();
+      CancelError = class extends Error {
+        constructor() {
+          super("Export cancelled by user");
+          this.name = "CancelError";
+        }
+      };
+      colorCanvas = typeof document !== "undefined" ? document.createElement("canvas") : null;
+      if (colorCanvas) {
+        colorCanvas.width = 1;
+        colorCanvas.height = 1;
+      }
+      colorCtx = colorCanvas ? colorCanvas.getContext("2d", { willReadFrequently: true }) : null;
+      colorCache = /* @__PURE__ */ new Map();
+    }
+  });
+
+  // src/userscript/capture/hooks.ts
+  function resolveTargetSelector(target) {
+    if (!target) return "";
+    if (typeof target === "string") return target;
+    if (target instanceof Element) return stableCssSelector(target);
+    if (Array.isArray(target) && target.length > 0) {
+      return target.map((t) => resolveTargetSelector(t)).filter(Boolean).slice(0, 6).join(", ");
+    }
+    if (typeof target.length === "number") {
+      const arr = Array.from(target);
+      return arr.map((t) => resolveTargetSelector(t)).filter(Boolean).slice(0, 6).join(", ");
+    }
+    return "";
+  }
+  function sanitizeVars(vars, targetEl) {
+    if (!vars || typeof vars !== "object") return {};
+    const out = {};
+    for (const [k, v] of Object.entries(vars)) {
+      if (k === "scrollTrigger" || k === "onComplete" || k === "onStart" || k === "onUpdate" || k === "onReverseComplete") continue;
+      if (typeof v === "function") {
+        try {
+          out[k] = v(0, targetEl || null);
+        } catch {
+          out[k] = "[function]";
+        }
+      } else if (typeof v === "number" || typeof v === "string" || typeof v === "boolean") {
+        out[k] = v;
+      } else if (Array.isArray(v)) {
+        out[k] = v.slice(0, 8);
+      }
     }
     return out;
   }
-
-  /* contentPoint: position of a rect inside a scroller's scrollable content (scroll-invariant) */
-  function contentPoint(en, r) {
-    if (en.isWin) return { x: r.left + window.scrollX, y: r.top + window.scrollY };
-    const s = en.el.getBoundingClientRect();
-    return { x: r.left - (s.left + en.el.clientLeft) + en.el.scrollLeft, y: r.top - (s.top + en.el.clientTop) + en.el.scrollTop };
-  }
-  /* Virtualized lists drop off-screen rows from the DOM. We harvest rows at every scroll step and merge them back. */
-  const LANDMARK_SKIP = new Set(["HEADER", "NAV", "FOOTER", "ASIDE"]);
-  const isPinned = el => {
-    const t = el.tagName && el.tagName.toUpperCase();
-    if (LANDMARK_SKIP.has(t)) return true;
-    const p = getComputedStyle(el).position;
-    return p === "fixed" || p === "sticky";
-  };
-  function findItemParent(rootEl, en) {
-    let p = rootEl;
-    const total = en.isWin ? Math.max(scrollEl().scrollHeight, 1) : Math.max(rootEl.scrollHeight, 1);
-    for (let i = 0; i < 10; i++) {
-      const kids = [...p.children].filter(c => !SKIP.has(c.tagName.toUpperCase()) && c.id !== "cs-host" && !isPinned(c) && c.getBoundingClientRect().height > 0);
-      if (kids.length === 1 && kids[0].getBoundingClientRect().height >= total * 0.85) { p = kids[0]; continue; }
-      return kids.length >= 3 && p !== document.body ? p : null;
-    }
-    return p !== document.body ? p : null;
-  }
-  let harvestCtx = null;
-  function makeHarvest(en) {
-    const ip = findItemParent(en.isWin ? document.body : en.el, en);
-    return ip ? { en, ip, items: [], byKey: new Map() } : null;
-  }
-  function collect(h) {
-    if (!h.ip.isConnected) { const n = findItemParent(h.en.isWin ? document.body : h.en.el, h.en); if (!n) return; h.ip = n; }
-    for (const c of h.ip.children) {
-      if (h.items.length >= HARVEST_ITEMS || harvestCtx.seen >= harvestCtx.max) return;
-      if (SKIP.has(c.tagName.toUpperCase()) || c.id === "cs-host" || isPinned(c)) continue;
-      const r = c.getBoundingClientRect();
-      if (r.width < 1 || r.height < 1 || !hasContent(c)) continue;
-      // If a sticky wrapper holds a fixed/sticky bar, never harvest it as a scrolling list item
-      if (c.querySelector && c.querySelector("header,nav,[style*='fixed'],[style*='sticky']")) {
-        const csFirst = c.firstElementChild ? getComputedStyle(c.firstElementChild).position : "";
-        if (csFirst === "fixed" || csFirst === "sticky") continue;
-      }
-      const key = textKey(c), pt = contentPoint(h.en, r);
-      const list = h.byKey.get(key) || [];
-      if (list.some(it => it.el === c || (Math.abs(it.cy - pt.y) < Math.max(8, r.height * 0.4) && Math.abs(it.cx - pt.x) < Math.max(8, r.width * 0.4)))) continue;
-      const view = c.ownerDocument.defaultView || window;
-      const nodes = build(c, { x: r.left + view.scrollX, y: r.top + view.scrollY }, 2, harvestCtx);
-      if (nodes.length !== 1) continue;
-      const it = { el: c, key, cx: pt.x, cy: pt.y, node: nodes[0] };
-      list.push(it); h.byKey.set(key, list); h.items.push(it);
-    }
-  }
-
-  const revealedEls = new WeakSet();
-  const unblurredEls = new WeakSet();
-  const peakOpacity = new WeakMap();
-  const isFullscreenOverlay = el => {
-    if (!el || el.nodeType !== 1) return false;
-    const cs = getComputedStyle(el);
-    if (cs.position !== "fixed") return false;
-    const r = el.getBoundingClientRect();
-    return r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85 && (cs.pointerEvents === "none" || /preloader|loader|splash/i.test((el.id || "") + " " + (el.className || "")));
-  };
-  function markVisible() {
-    for (const el of document.querySelectorAll("div,section,article,main,header,footer,aside,nav,h1,h2,h3,h4,p,span,li,a,button,img,svg,circle,path,polyline,rect,[data-aos],[style*='opacity'],[style*='blur']")) {
-      if (el.id === "cs-host" || isFullscreenOverlay(el)) continue;
-      const r = el.getBoundingClientRect();
-      if (r.height > 1 && r.bottom > 0 && r.top < innerHeight) {
-        const cs = getComputedStyle(el);
-        const op = parseFloat(cs.opacity);
-        if (Number.isFinite(op)) {
-          const prev = peakOpacity.get(el) || 0;
-          if (op > prev) peakOpacity.set(el, op);
-          if (op >= 0.45) revealedEls.add(el);
-        }
-        if (!cs.filter || cs.filter === "none") unblurredEls.add(el);
-      }
-    }
-  }
-  const waitRaf2 = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
-  async function scrollEntry(en, label, p0, p1, origScroll, extraCheckpoints, onStepSample) {
-    if (!origScroll.has(en.el)) origScroll.set(en.el, { x: getX(en), y: getY(en) });
-    const span = p1 - p0;
-    if (en.v) {
-      goto(en, getX(en), 0); await settle(); await waitRaf2();
-      if (onStepSample) onStepSample(0);
-      if (en.isWin && Array.isArray(extraCheckpoints) && extraCheckpoints.length) {
-        let y = 0;
-        const pts = new Set([0]);
-        const mY0 = maxY(en);
-        const step = Math.max(120, Math.min(360, Math.floor(viewH(en) * 0.42)));
-        for (let sy = step; sy < mY0; sy += step) pts.add(sy);
-        pts.add(mY0);
-        for (const cy of extraCheckpoints) { if (cy >= 0 && cy <= mY0) pts.add(Math.round(cy)); }
-        const sorted = [...pts].sort((a, b) => a - b);
-        const filtered = [];
-        for (const p of sorted) {
-          if (!filtered.length || p - filtered[filtered.length - 1] >= 12 || p === mY0) filtered.push(p);
-        }
-        for (let idx = 0; idx < filtered.length && idx < MAX_STEPS; idx++) {
-          checkCancel();
-          y = filtered[idx];
-          if (!en.harvest && maxY(en) > viewH(en) * 1.2) en.harvest = makeHarvest(en);
-          if (en.harvest) collect(en.harvest);
-          goto(en, getX(en), y);
-          progress(p0 + span * (idx / Math.max(1, filtered.length - 1)) * 0.9, "Scrolling", `${label}: ${Math.round(y)} / ${Math.round(maxY(en))} px`);
-          try { window.dispatchEvent(new Event("scroll")); } catch (_) {}
-          await waitRaf2();
-          markVisible();
-          if (onStepSample) onStepSample(y);
-          await settle(45, 240);
-          if (en.harvest) collect(en.harvest);
+  function sanitizeScrollTrigger(st) {
+    if (!st) return null;
+    if (typeof st === "string") return { trigger: st };
+    if (st instanceof Element) return { trigger: stableCssSelector(st) };
+    if (typeof st !== "object") return null;
+    const obj = st;
+    const out = {};
+    const keys = ["start", "end", "scrub", "pin", "pinSpacing", "toggleActions", "snap", "toggleClass", "anticipatePin", "invalidateOnRefresh"];
+    if (obj.trigger) out.trigger = resolveTargetSelector(obj.trigger);
+    if (obj.endTrigger) out.endTrigger = resolveTargetSelector(obj.endTrigger);
+    if (obj.pinnedContainer) out.pinnedContainer = resolveTargetSelector(obj.pinnedContainer);
+    for (const k of keys) {
+      const val = obj[k];
+      if (val === void 0 || val === null) continue;
+      if (typeof val === "function") {
+        try {
+          out[k] = val();
+        } catch {
+          out[k] = "[function]";
         }
       } else {
-        let y = 0;
-        for (let steps = 0; steps < MAX_STEPS; steps++) {
-          checkCancel();
-          if (!en.harvest && maxY(en) > viewH(en) * 1.2) en.harvest = makeHarvest(en);
-          if (en.harvest) collect(en.harvest);
-          const mY = maxY(en);
-          if (steps > 0 && y >= mY - 1) break;
-          y = Math.min(y + Math.max(120, Math.floor(viewH(en) * 0.75)), mY);
-          goto(en, getX(en), y);
-          progress(p0 + span * Math.min(1, y / Math.max(1, mY)) * 0.9, "Scrolling", `${label}: ${Math.round(y)} / ${Math.round(mY)} px`);
-          try { window.dispatchEvent(new Event("scroll")); } catch (_) {}
-          await waitRaf2();
-          markVisible();
-          if (onStepSample) onStepSample(y);
-          await settle();
-          if (en.harvest) collect(en.harvest);
-          if (y >= mY - 1 && maxY(en) <= mY + 1) break;          // bottom reached, nothing new loaded
+        out[k] = val;
+      }
+    }
+    out.markers = false;
+    return out;
+  }
+  function wrapGsapInstance(gsapObj, reg) {
+    if (!gsapObj || gsapObj.__csWrapped) return;
+    gsapObj.__csWrapped = true;
+    let seq = 0;
+    const firstEl = (t) => {
+      if (t instanceof Element) return t;
+      if (typeof t === "string") {
+        try {
+          return document.querySelector(t);
+        } catch {
+          return null;
+        }
+      }
+      return null;
+    };
+    const wrapTweenMethod = (method, container, tlId) => {
+      const orig = container[method];
+      if (typeof orig !== "function" || orig.__csWrapped) return;
+      const wrapped = function(...args) {
+        try {
+          const target = args[0];
+          const vars = method === "fromTo" ? args[2] : args[1];
+          const pos = tlId ? method === "fromTo" ? args[3] : args[2] : void 0;
+          const el = firstEl(target);
+          const rec = {
+            id: `GSAP-${++seq}`,
+            method,
+            targetSelector: resolveTargetSelector(target),
+            vars: sanitizeVars(vars, el),
+            timelineId: tlId,
+            position: typeof pos === "string" || typeof pos === "number" ? pos : void 0,
+            scrollTrigger: vars && typeof vars === "object" ? sanitizeScrollTrigger(vars.scrollTrigger) : null,
+            timestamp: performance.now()
+          };
+          if (method === "fromTo" && args[1] && typeof args[1] === "object") {
+            rec.vars = { from: sanitizeVars(args[1], el), to: rec.vars };
+          }
+          reg.gsapTweens.push(rec);
+        } catch (e) {
+          reg.errors.push(`GSAP hook ${method}: ${String(e)}`);
+        }
+        return orig.apply(this, args);
+      };
+      wrapped.__csWrapped = true;
+      container[method] = wrapped;
+    };
+    wrapTweenMethod("to", gsapObj);
+    wrapTweenMethod("from", gsapObj);
+    wrapTweenMethod("fromTo", gsapObj);
+    wrapTweenMethod("set", gsapObj);
+    const origTimeline = gsapObj.timeline;
+    if (typeof origTimeline === "function") {
+      gsapObj.timeline = function(vars) {
+        const tl = origTimeline.apply(this, [vars]);
+        const tlId = `TL-${reg.gsapTimelines.length + 1}`;
+        try {
+          const vObj = vars && typeof vars === "object" ? vars : {};
+          const cleanVars = sanitizeVars(vObj);
+          if (vObj.scrollTrigger) cleanVars.scrollTrigger = sanitizeScrollTrigger(vObj.scrollTrigger);
+          reg.gsapTimelines.push({ id: tlId, vars: cleanVars });
+          wrapTweenMethod("to", tl, tlId);
+          wrapTweenMethod("from", tl, tlId);
+          wrapTweenMethod("fromTo", tl, tlId);
+          wrapTweenMethod("set", tl, tlId);
+        } catch (e) {
+          reg.errors.push(`GSAP timeline hook: ${String(e)}`);
+        }
+        return tl;
+      };
+    }
+  }
+  function wrapScrollTriggerInstance(stObj, reg) {
+    if (!stObj || stObj.__csWrapped) return;
+    stObj.__csWrapped = true;
+    const origCreate = stObj.create;
+    if (typeof origCreate === "function") {
+      stObj.create = function(cfg) {
+        try {
+          const clean = sanitizeScrollTrigger(cfg);
+          if (clean) {
+            reg.scrollTriggers.push({
+              id: `ST-${reg.scrollTriggers.length + 1}`,
+              method: "create",
+              triggerSelector: String(clean.trigger || ""),
+              config: clean,
+              timestamp: performance.now()
+            });
+          }
+        } catch (e) {
+          reg.errors.push(`ScrollTrigger.create hook: ${String(e)}`);
+        }
+        return origCreate.apply(this, [cfg]);
+      };
+    }
+    const origBatch = stObj.batch;
+    if (typeof origBatch === "function") {
+      stObj.batch = function(targets, cfg) {
+        try {
+          reg.scrollTriggers.push({
+            id: `ST-BATCH-${reg.scrollTriggers.length + 1}`,
+            method: "batch",
+            triggerSelector: resolveTargetSelector(targets),
+            config: sanitizeScrollTrigger(cfg) || {},
+            timestamp: performance.now()
+          });
+        } catch (e) {
+          reg.errors.push(`ScrollTrigger.batch hook: ${String(e)}`);
+        }
+        return origBatch.apply(this, [targets, cfg]);
+      };
+    }
+  }
+  function installGlobalPropertyTrap(win, prop, onSet) {
+    const w = win;
+    if (w[prop] && typeof w[prop] === "object") {
+      onSet(w[prop]);
+      return;
+    }
+    let internalVal = void 0;
+    try {
+      const desc = Object.getOwnPropertyDescriptor(w, prop);
+      if (desc && !desc.configurable) return;
+      Object.defineProperty(w, prop, {
+        configurable: true,
+        enumerable: true,
+        get() {
+          return internalVal;
+        },
+        set(v) {
+          internalVal = v;
+          if (v && typeof v === "object") onSet(v);
+        }
+      });
+    } catch {
+    }
+  }
+  function installDocumentStartHooks() {
+    const pageWin = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+    const sharedHost = pageWin;
+    if (sharedHost[HOOK_KEY]) return sharedHost[HOOK_KEY];
+    const reg = {
+      installedAt: performance.now(),
+      gsapTweens: [],
+      gsapTimelines: [],
+      scrollTriggers: [],
+      intersectionReveals: [],
+      transitions: [],
+      libraries: {
+        gsapVersion: null,
+        gsapPlugins: [],
+        scrollTrigger: false,
+        lenis: false,
+        lenisOptions: null,
+        locomotive: false,
+        framerMotion: false,
+        reactSpring: false,
+        animeJs: false,
+        threeJs: false,
+        lottie: false,
+        swiper: false,
+        splide: false,
+        slick: false,
+        embla: false,
+        webflowIx2: false,
+        react: false,
+        nextjs: false,
+        vue: false,
+        nuxt: false,
+        svelte: false,
+        astro: false,
+        angular: false,
+        webflow: false,
+        framer: false,
+        wordpress: false,
+        shopify: false
+      },
+      errors: []
+    };
+    sharedHost[HOOK_KEY] = reg;
+    for (const w of /* @__PURE__ */ new Set([window, pageWin])) {
+      try {
+        const proto = w.HTMLCanvasElement?.prototype;
+        if (proto && !proto.__csPatched) {
+          const origGetCtx = proto.getContext;
+          proto.getContext = function(type, attrs) {
+            if (type === "webgl" || type === "webgl2" || type === "experimental-webgl") {
+              attrs = Object.assign({}, attrs || {}, { preserveDrawingBuffer: true });
+            }
+            return origGetCtx.call(this, type, attrs);
+          };
+          proto.__csPatched = true;
+        }
+      } catch {
+      }
+    }
+    for (const w of /* @__PURE__ */ new Set([window, pageWin])) {
+      installGlobalPropertyTrap(w, "gsap", (g) => {
+        wrapGsapInstance(g, reg);
+        if (typeof g.version === "string") reg.libraries.gsapVersion = g.version;
+      });
+      installGlobalPropertyTrap(w, "ScrollTrigger", (st) => {
+        reg.libraries.scrollTrigger = true;
+        wrapScrollTriggerInstance(st, reg);
+      });
+    }
+    try {
+      const OrigIO = pageWin.IntersectionObserver;
+      if (OrigIO && !OrigIO.__csWrapped) {
+        const wrappedIO = function(callback, options) {
+          const snapMap = /* @__PURE__ */ new WeakMap();
+          const wrappedCb = (entries, obs) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting && entry.target instanceof Element) {
+                const rec = snapMap.get(entry.target);
+                if (rec && !rec.after) {
+                  requestAnimationFrame(() => {
+                    try {
+                      const cs = getComputedStyle(entry.target);
+                      rec.after = {
+                        className: typeof entry.target.className === "string" ? entry.target.className : "",
+                        style: entry.target.getAttribute("style") || "",
+                        opacity: cs.opacity,
+                        transform: cs.transform
+                      };
+                    } catch {
+                    }
+                  });
+                }
+              }
+            }
+            return callback(entries, obs);
+          };
+          const instance = new OrigIO(wrappedCb, options);
+          const origObserve = instance.observe.bind(instance);
+          instance.observe = (target) => {
+            try {
+              if (target && target.nodeType === 1 && target.id !== "cs-host" && reg.intersectionReveals.length < 300) {
+                const cs = getComputedStyle(target);
+                const rec = {
+                  id: `IO-${reg.intersectionReveals.length + 1}`,
+                  targetSelector: stableCssSelector(target),
+                  threshold: options?.threshold ?? 0,
+                  rootMargin: options?.rootMargin ?? "0px",
+                  before: {
+                    className: typeof target.className === "string" ? target.className : "",
+                    style: target.getAttribute("style") || "",
+                    opacity: cs.opacity,
+                    transform: cs.transform
+                  }
+                };
+                snapMap.set(target, rec);
+                reg.intersectionReveals.push(rec);
+              }
+            } catch {
+            }
+            return origObserve(target);
+          };
+          return instance;
+        };
+        wrappedIO.prototype = OrigIO.prototype;
+        wrappedIO.__csWrapped = true;
+        pageWin.IntersectionObserver = wrappedIO;
+      }
+    } catch {
+    }
+    try {
+      const startValues = /* @__PURE__ */ new WeakMap();
+      pageWin.addEventListener(
+        "transitionrun",
+        (ev) => {
+          const tev = ev;
+          const tgt = tev.target;
+          if (!(tgt instanceof Element) || tgt.id === "cs-host" || tgt.closest("#cs-host")) return;
+          let m = startValues.get(tgt);
+          if (!m) {
+            m = /* @__PURE__ */ new Map();
+            startValues.set(tgt, m);
+          }
+          try {
+            m.set(tev.propertyName, getComputedStyle(tgt).getPropertyValue(tev.propertyName));
+          } catch {
+          }
+        },
+        true
+      );
+      pageWin.addEventListener(
+        "transitionend",
+        (ev) => {
+          const tev = ev;
+          const tgt = tev.target;
+          if (!(tgt instanceof Element) || tgt.id === "cs-host" || tgt.closest("#cs-host")) return;
+          if (reg.transitions.length >= 250) return;
+          try {
+            const cs = getComputedStyle(tgt);
+            const fromValue = startValues.get(tgt)?.get(tev.propertyName) || "";
+            const toValue = cs.getPropertyValue(tev.propertyName);
+            reg.transitions.push({
+              id: `TR-${reg.transitions.length + 1}`,
+              targetSelector: stableCssSelector(tgt),
+              property: tev.propertyName,
+              duration: cs.transitionDuration,
+              timingFunction: cs.transitionTimingFunction,
+              delay: cs.transitionDelay,
+              fromValue,
+              toValue
+            });
+          } catch {
+          }
+        },
+        true
+      );
+    } catch {
+    }
+    return reg;
+  }
+  function detectRuntimeLibraries(reg) {
+    const w = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+    const lib = reg.libraries;
+    const gsapObj = w.gsap;
+    if (gsapObj) {
+      wrapGsapInstance(gsapObj, reg);
+      if (typeof gsapObj.version === "string") lib.gsapVersion = gsapObj.version;
+      const plugins = gsapObj.plugins;
+      if (plugins && typeof plugins === "object") {
+        lib.gsapPlugins = Object.keys(plugins).filter((k) => Boolean(plugins[k]));
+      }
+    }
+    const stObj = w.ScrollTrigger;
+    if (stObj) {
+      lib.scrollTrigger = true;
+      wrapScrollTriggerInstance(stObj, reg);
+    }
+    lib.lenis = Boolean(w.Lenis || document.documentElement.classList.contains("lenis") || document.querySelector(".lenis"));
+    lib.locomotive = Boolean(w.LocomotiveScroll || document.querySelector("[data-scroll-container]"));
+    lib.framerMotion = Boolean(document.querySelector("[data-framer-appear-id],[data-framer-component-type]") || w.Motion);
+    lib.framer = Boolean(document.querySelector('[data-framer-hydrate-v2],[data-framer-name],meta[name="generator"][content*="Framer"]'));
+    lib.webflow = Boolean(w.Webflow || document.documentElement.hasAttribute("data-wf-domain") || document.documentElement.hasAttribute("data-wf-page"));
+    lib.webflowIx2 = Boolean(w.Webflow && typeof w.Webflow.require === "function");
+    lib.reactSpring = Boolean(w.ReactSpring);
+    lib.animeJs = Boolean(w.anime);
+    lib.threeJs = Boolean(w.THREE);
+    lib.lottie = Boolean(w.lottie || w.bodymovin || document.querySelector("lottie-player,dotlottie-player"));
+    lib.swiper = Boolean(w.Swiper || document.querySelector(".swiper,.swiper-container"));
+    lib.splide = Boolean(w.Splide || document.querySelector(".splide"));
+    lib.slick = Boolean(document.querySelector(".slick-slider"));
+    lib.embla = Boolean(document.querySelector('[class*="embla"]'));
+    lib.nextjs = Boolean(w.__NEXT_DATA__ || document.getElementById("__next"));
+    lib.react = lib.nextjs || Boolean(document.querySelector("[data-reactroot]") || Object.keys(document.body || {}).some((k) => k.startsWith("__react")));
+    lib.nuxt = Boolean(w.__NUXT__ || document.getElementById("__nuxt"));
+    lib.vue = lib.nuxt || Boolean(w.__VUE__ || document.querySelector("[data-v-app]") || Array.from(document.querySelectorAll("*")).slice(0, 80).some((el) => Array.from(el.attributes).some((a) => a.name.startsWith("data-v-"))));
+    lib.svelte = Boolean(document.querySelector('[class*="svelte-"]'));
+    lib.astro = Boolean(document.querySelector("astro-island,[data-astro-cid-]") || document.querySelector('meta[name="generator"][content*="Astro"]'));
+    lib.angular = Boolean(w.ng || document.querySelector("[ng-version]"));
+    lib.wordpress = Boolean(document.querySelector('link[href*="wp-content"],script[src*="wp-content"],meta[name="generator"][content*="WordPress"]'));
+    lib.shopify = Boolean(w.Shopify || document.querySelector('script[src*="cdn.shopify.com"],link[href*="cdn.shopify.com"]'));
+    return lib;
+  }
+  var HOOK_KEY;
+  var init_hooks = __esm({
+    "src/userscript/capture/hooks.ts"() {
+      "use strict";
+      init_utils();
+      HOOK_KEY = "__csHookRegistry__";
+    }
+  });
+
+  // src/websiteCapture/types.ts
+  var CAPTURE_FORMAT, MAX_CAPTURE_BYTES;
+  var init_types = __esm({
+    "src/websiteCapture/types.ts"() {
+      "use strict";
+      CAPTURE_FORMAT = "component-shelf-site-capture";
+      MAX_CAPTURE_BYTES = 100 * 1024 * 1024;
+    }
+  });
+
+  // src/userscript/animations/recorder.ts
+  async function recordSafeInteractions() {
+    const out = [];
+    const origOpen = window.open;
+    const origScrollTo = window.scrollTo.bind(window);
+    const origY = window.scrollY;
+    const candidates = Array.from(
+      document.querySelectorAll('button,[role="tab"],[role="button"],summary,[data-pstep],[data-sstep],[data-browser],[aria-expanded],[aria-controls]')
+    ).filter((el) => {
+      if (el.closest("#cs-host") || el.closest("a[href]") || el.closest("form")) return false;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+      const txt = `${el.textContent || ""} ${el.id || ""}`;
+      if (/install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss/i.test(txt)) {
+        return false;
+      }
+      return el.getAttribute("role") === "tab" || el.hasAttribute("data-pstep") || el.hasAttribute("data-sstep") || el.hasAttribute("data-browser") || el.hasAttribute("aria-controls") || el.hasAttribute("aria-expanded") || el.tagName === "SUMMARY";
+    });
+    for (const el of candidates.slice(0, 14)) {
+      const trigSel = stableCssSelector(el);
+      if (!trigSel) continue;
+      const prevActive = el.parentElement ? Array.from(el.parentElement.children).find((c) => c.classList.contains("active") || c.getAttribute("aria-selected") === "true") : null;
+      const attrChanges = [];
+      const classAdded = /* @__PURE__ */ new Set();
+      const classRemoved = /* @__PURE__ */ new Set();
+      let targetSel = trigSel;
+      const mo = new MutationObserver((muts) => {
+        for (const m of muts) {
+          if (!(m.target instanceof Element) || m.target.id === "cs-host" || m.target.closest("#cs-host")) continue;
+          if (m.attributeName === "class") {
+            const oldCls = (m.oldValue || "").split(/\s+/).filter(Boolean);
+            const newCls = (typeof m.target.className === "string" ? m.target.className : "").split(/\s+/).filter(Boolean);
+            newCls.filter((c) => !oldCls.includes(c)).forEach((c) => classAdded.add(c));
+            oldCls.filter((c) => !newCls.includes(c)).forEach((c) => classRemoved.add(c));
+            targetSel = stableCssSelector(m.target) || targetSel;
+          } else if (m.attributeName) {
+            attrChanges.push({
+              name: m.attributeName,
+              from: m.oldValue,
+              to: m.target.getAttribute(m.attributeName)
+            });
+            targetSel = stableCssSelector(m.target) || targetSel;
+          }
+        }
+      });
+      try {
+        window.open = () => null;
+        window.scrollTo = (() => {
+        });
+        mo.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeOldValue: true,
+          attributeFilter: ["class", "aria-selected", "aria-expanded", "hidden", "data-state"]
+        });
+        el.click();
+        await sleep(30);
+      } catch {
+      } finally {
+        mo.disconnect();
+        window.open = origOpen;
+        window.scrollTo = origScrollTo;
+      }
+      if (classAdded.size || classRemoved.size || attrChanges.length) {
+        out.push({
+          id: `INT-${out.length + 1}`,
+          triggerSelector: trigSel,
+          eventType: "click",
+          targetSelector: targetSel,
+          classAdded: [...classAdded],
+          classRemoved: [...classRemoved],
+          attrChanges: attrChanges.slice(0, 6)
+        });
+      }
+      try {
+        if (prevActive && prevActive !== el) prevActive.click();
+        origScrollTo({ left: 0, top: origY, behavior: "instant" });
+      } catch {
+      }
+    }
+    return out;
+  }
+  function buildAnimationsExport(hooks, stab, interactions, opts) {
+    const canvases = Array.from(document.querySelectorAll("canvas")).filter((c) => !c.closest("#cs-host")).length;
+    const payload = {
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      url: location.href,
+      layoutWidth: stab.layoutWidth,
+      layoutHeight: stab.layoutHeight,
+      libraries: hooks.libraries,
+      gsap: {
+        version: hooks.libraries.gsapVersion,
+        plugins: hooks.libraries.gsapPlugins,
+        timelines: hooks.gsapTimelines,
+        tweens: hooks.gsapTweens,
+        scrollTriggers: hooks.scrollTriggers
+      },
+      waapi: stab.waapiSnapshot,
+      transitions: hooks.transitions,
+      intersectionReveals: hooks.intersectionReveals,
+      sampledApproximations: stab.sampledTracks,
+      interactions,
+      canvasesFlagged: canvases
+    };
+    const animationsJson = JSON.stringify(payload, null, 2);
+    const lines = [
+      "/* Generated by Component Shelf — Recorded Animation & Interaction Runtime */",
+      "(() => {",
+      '  "use strict";',
+      '  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;'
+    ];
+    if (hooks.gsapTweens.length > 0 || hooks.scrollTriggers.length > 0) {
+      const ver = hooks.libraries.gsapVersion || "3.12.5";
+      lines.push(
+        `  const initGsapReplay = () => {`,
+        `    if (!window.gsap || reduced) return;`,
+        `    if (window.ScrollTrigger) window.gsap.registerPlugin(window.ScrollTrigger);`
+      );
+      for (const tw of hooks.gsapTweens.slice(0, 120)) {
+        if (!tw.targetSelector) continue;
+        const vars = { ...tw.vars };
+        if (tw.scrollTrigger) vars.scrollTrigger = tw.scrollTrigger;
+        if (tw.method === "fromTo" && vars.from && vars.to) {
+          lines.push(`    try { window.gsap.fromTo(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars.from)}, ${JSON.stringify(vars.to)}); } catch (_) {}`);
+        } else {
+          const m = tw.method === "from" || tw.method === "set" ? tw.method : "to";
+          lines.push(`    try { window.gsap.${m}(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars)}); } catch (_) {}`);
+        }
+      }
+      for (const st of hooks.scrollTriggers.slice(0, 60)) {
+        lines.push(`    try { if (window.ScrollTrigger) window.ScrollTrigger.create(${JSON.stringify(st.config)}); } catch (_) {}`);
+      }
+      lines.push("  };");
+      lines.push(
+        `  if (!window.gsap) {`,
+        `    const s1 = document.createElement("script");`,
+        `    s1.src = "https://cdn.jsdelivr.net/npm/gsap@${ver}/dist/gsap.min.js";`,
+        `    s1.onload = () => {`,
+        `      const s2 = document.createElement("script");`,
+        `      s2.src = "https://cdn.jsdelivr.net/npm/gsap@${ver}/dist/ScrollTrigger.min.js";`,
+        `      s2.onload = initGsapReplay;`,
+        `      document.head.appendChild(s2);`,
+        `    };`,
+        `    document.head.appendChild(s1);`,
+        `  } else { initGsapReplay(); }`
+      );
+    }
+    if (hooks.libraries.lenis && opts.mode === "static") {
+      lines.push(
+        "  if (!reduced && !window.Lenis) {",
+        '    const ls = document.createElement("script");',
+        '    ls.src = "https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js";',
+        "    ls.onload = () => { try { const l = new window.Lenis(); const raf = (t) => { l.raf(t); requestAnimationFrame(raf); }; requestAnimationFrame(raf); } catch (_) {} };",
+        "    document.head.appendChild(ls);",
+        "  }"
+      );
+    }
+    const ioWithAfter = hooks.intersectionReveals.filter((io) => io.after && io.targetSelector);
+    if (ioWithAfter.length > 0) {
+      lines.push(`  const ioItems = ${JSON.stringify(ioWithAfter.slice(0, 150))};`);
+      lines.push(
+        '  if ("IntersectionObserver" in window && !reduced) {',
+        "    for (const item of ioItems) {",
+        "      const el = document.querySelector(item.targetSelector);",
+        "      if (!el) continue;",
+        "      const obs = new IntersectionObserver((entries) => {",
+        "        for (const e of entries) {",
+        "          if (e.isIntersecting && item.after) {",
+        "            if (item.after.className) el.className = item.after.className;",
+        "            if (item.after.opacity) el.style.opacity = item.after.opacity;",
+        '            if (item.after.transform && item.after.transform !== "none") el.style.transform = item.after.transform;',
+        "            obs.unobserve(el);",
+        "          }",
+        "        }",
+        '      }, { threshold: item.threshold || 0, rootMargin: item.rootMargin || "0px" });',
+        "      obs.observe(el);",
+        "    }",
+        "  }"
+      );
+    }
+    const pureWaapi = stab.waapiSnapshot.filter((w) => w.kind === "waapi" && w.keyframes.length >= 2 && w.targetSelector);
+    if (pureWaapi.length > 0) {
+      lines.push(`  const waapiList = ${JSON.stringify(pureWaapi.slice(0, 80))};`);
+      lines.push(
+        "  if (!reduced) {",
+        "    for (const w of waapiList) {",
+        "      try {",
+        "        const el = document.querySelector(w.targetSelector);",
+        '        if (el && el.animate) el.animate(w.keyframes, { duration: Number(w.timing.duration) || 300, delay: w.timing.delay || 0, easing: w.timing.easing || "ease", iterations: w.timing.iterations === "Infinity" ? Infinity : (Number(w.timing.iterations) || 1), fill: w.timing.fill || "none" });',
+        "      } catch (_) {}",
+        "    }",
+        "  }"
+      );
+    }
+    if (stab.sampledTracks.length > 0 && hooks.gsapTweens.length === 0) {
+      lines.push(`  const scrollTracks = ${JSON.stringify(stab.sampledTracks.slice(0, 80))};`);
+      lines.push(
+        "  if (!reduced && scrollTracks.length) {",
+        "    const applyTracks = () => {",
+        "      const y = window.scrollY;",
+        "      for (const tr of scrollTracks) {",
+        "        const el = document.querySelector(tr.targetSelector);",
+        "        if (!el || !tr.points.length) continue;",
+        "        let chosen = tr.points[0];",
+        "        for (const pt of tr.points) { if (y >= pt.t) chosen = pt; else break; }",
+        "        if (chosen.opacity !== undefined) el.style.opacity = String(chosen.opacity);",
+        '        if (chosen.transform && chosen.transform !== "none") el.style.transform = chosen.transform;',
+        "        if (chosen.cssVars) { for (const [k, v] of Object.entries(chosen.cssVars)) el.style.setProperty(k, v); }",
+        "      }",
+        "    };",
+        '    window.addEventListener("scroll", () => requestAnimationFrame(applyTracks), { passive: true });',
+        "  }"
+      );
+    }
+    if (interactions.length > 0) {
+      lines.push(`  const interactions = ${JSON.stringify(interactions)};`);
+      lines.push(
+        "  for (const it of interactions) {",
+        "    const trig = document.querySelector(it.triggerSelector);",
+        "    const tgt = document.querySelector(it.targetSelector);",
+        "    if (!trig || !tgt) continue;",
+        '    trig.addEventListener(it.eventType || "click", () => {',
+        "      for (const c of it.classRemoved || []) tgt.classList.remove(c);",
+        "      for (const c of it.classAdded || []) tgt.classList.add(c);",
+        "      for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }",
+        "    });",
+        "  }"
+      );
+    }
+    lines.push("})();");
+    let scriptJs = lines.join("\n");
+    if (opts.minify) {
+      scriptJs = scriptJs.replace(/^\s+/gm, "").replace(/\n+/g, "\n");
+    }
+    return {
+      animationsJson,
+      scriptJs,
+      counts: {
+        gsapTweens: hooks.gsapTweens.length,
+        scrollTriggers: hooks.scrollTriggers.length,
+        waapi: stab.waapiSnapshot.length,
+        transitions: hooks.transitions.length,
+        intersectionReveals: hooks.intersectionReveals.length,
+        interactions: interactions.length,
+        approximated: hooks.gsapTweens.length === 0 ? stab.sampledTracks.length : 0,
+        canvases
+      }
+    };
+  }
+  var init_recorder = __esm({
+    "src/userscript/animations/recorder.ts"() {
+      "use strict";
+      init_utils();
+    }
+  });
+
+  // src/userscript/assets/registry.ts
+  function stripTrackingParams(urlStr) {
+    if (/^(?:data|blob):/i.test(urlStr)) return urlStr;
+    try {
+      const u = new URL(urlStr);
+      for (const k of [...u.searchParams.keys()]) {
+        if (TRACKING_PARAMS.has(k.toLowerCase())) u.searchParams.delete(k);
+      }
+      return u.href;
+    } catch {
+      return urlStr;
+    }
+  }
+  function upgradeBestQualityUrl(rawUrl) {
+    if (!rawUrl || /^(?:data|blob):/i.test(rawUrl)) return rawUrl;
+    try {
+      const u = new URL(rawUrl, document.baseURI);
+      if (u.pathname.includes("/_next/image") && u.searchParams.get("url")) {
+        const inner = decodeURIComponent(u.searchParams.get("url") || "");
+        return new URL(inner, u.origin).href;
+      }
+      if (u.hostname.endsWith("framerusercontent.com")) {
+        if (u.searchParams.has("scale-down-to")) u.searchParams.delete("scale-down-to");
+        return u.href;
+      }
+      if (u.hostname.includes("cdn.shopify.com")) {
+        if (u.searchParams.has("width")) u.searchParams.set("width", "2048");
+        return u.href;
+      }
+      if (u.searchParams.has("auto") && u.searchParams.has("w")) {
+        const curW = parseInt(u.searchParams.get("w") || "0", 10);
+        if (curW > 0 && curW < 1600) u.searchParams.set("w", "1920");
+        return u.href;
+      }
+      return u.href;
+    } catch {
+      return rawUrl;
+    }
+  }
+  function detectExtFromBytes(bytes, contentType, url) {
+    if (bytes.length >= 12) {
+      if (bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return { ext: "png", mime: "image/png" };
+      if (bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return { ext: "jpg", mime: "image/jpeg" };
+      if (bytes[0] === 71 && bytes[1] === 73 && bytes[2] === 70) return { ext: "gif", mime: "image/gif" };
+      if (bytes[0] === 82 && bytes[1] === 73 && bytes[2] === 70 && bytes[3] === 70 && bytes[8] === 87 && bytes[9] === 69) {
+        return { ext: "webp", mime: "image/webp" };
+      }
+      if (bytes[0] === 119 && bytes[1] === 79 && bytes[2] === 70 && bytes[3] === 50) return { ext: "woff2", mime: "font/woff2" };
+      if (bytes[0] === 119 && bytes[1] === 79 && bytes[2] === 70 && bytes[3] === 70) return { ext: "woff", mime: "font/woff" };
+      const headStr = new TextDecoder().decode(bytes.slice(0, Math.min(256, bytes.length))).trim().toLowerCase();
+      if (headStr.includes("<svg")) return { ext: "svg", mime: "image/svg+xml" };
+      if (headStr.includes("ftypavif") || headStr.includes("ftypavis")) return { ext: "avif", mime: "image/avif" };
+      if (headStr.includes("ftypmp4") || headStr.includes("ftypisom")) return { ext: "mp4", mime: "video/mp4" };
+    }
+    const cleanCt = (contentType || "").split(";")[0].trim().toLowerCase();
+    if (MIME_EXT[cleanCt]) return { ext: MIME_EXT[cleanCt], mime: cleanCt };
+    const urlExt = (url.split("?")[0].split("#")[0].split(".").pop() || "").toLowerCase();
+    if (/^(png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|webm)$/.test(urlExt)) {
+      const ext = urlExt === "jpeg" ? "jpg" : urlExt;
+      return { ext, mime: cleanCt || "application/octet-stream" };
+    }
+    return { ext: "bin", mime: cleanCt || "application/octet-stream" };
+  }
+  function categoryForExt(ext, sourceKinds) {
+    if (/^(woff2?|ttf|otf|eot)$/.test(ext) || sourceKinds.includes("font-face")) return "fonts";
+    if (ext === "svg" || sourceKinds.includes("svg")) return "svg";
+    if (/^(mp4|webm|ogg|mov)$/.test(ext) || sourceKinds.includes("video")) return "media";
+    return "images";
+  }
+  function pickLargestFromSrcset(srcset) {
+    let bestUrl = "";
+    let bestScore = -1;
+    for (const cand of splitTopLevel(srcset)) {
+      const parts = cand.trim().split(/\s+/);
+      if (!parts[0]) continue;
+      const desc = parts[1] || "";
+      let score = 1;
+      if (desc.endsWith("w")) score = parseFloat(desc) || 1;
+      else if (desc.endsWith("x")) score = (parseFloat(desc) || 1) * 1e3;
+      if (score >= bestScore) {
+        bestScore = score;
+        bestUrl = parts[0];
+      }
+    }
+    return bestUrl;
+  }
+  async function sha256Hex(bytes) {
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", bytes);
+      return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    } catch {
+      return `${bytes.length}-${bytes[0] || 0}-${bytes[bytes.length - 1] || 0}`;
+    }
+  }
+  async function transcodeToPng(blob) {
+    try {
+      const bmp = await createImageBitmap(blob);
+      const w = Math.max(1, Math.min(2048, bmp.width));
+      const h = Math.max(1, Math.min(2048, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const cx = c.getContext("2d");
+      if (!cx) return null;
+      cx.drawImage(bmp, 0, 0, w, h);
+      bmp.close();
+      const outBlob = await new Promise((res) => c.toBlob((b) => res(b), "image/png"));
+      if (!outBlob) return null;
+      const buf = new Uint8Array(await outBlob.arrayBuffer());
+      const dataUri = c.toDataURL("image/png");
+      return { bytes: buf, dataUri };
+    } catch {
+      return null;
+    }
+  }
+  function blobToDataUri(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result || ""));
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  var MIME_EXT, TRACKING_PARAMS, AssetRegistry;
+  var init_registry = __esm({
+    "src/userscript/assets/registry.ts"() {
+      "use strict";
+      init_utils();
+      MIME_EXT = {
+        "image/png": "png",
+        "image/jpeg": "jpg",
+        "image/jpg": "jpg",
+        "image/gif": "gif",
+        "image/webp": "webp",
+        "image/avif": "avif",
+        "image/svg+xml": "svg",
+        "image/x-icon": "ico",
+        "image/vnd.microsoft.icon": "ico",
+        "font/woff2": "woff2",
+        "font/woff": "woff",
+        "application/font-woff": "woff",
+        "application/font-woff2": "woff2",
+        "font/ttf": "ttf",
+        "application/x-font-ttf": "ttf",
+        "font/otf": "otf",
+        "video/mp4": "mp4",
+        "video/webm": "webm"
+      };
+      TRACKING_PARAMS = /* @__PURE__ */ new Set([
+        "utm_source",
+        "utm_medium",
+        "utm_campaign",
+        "utm_term",
+        "utm_content",
+        "fbclid",
+        "gclid",
+        "mc_cid",
+        "mc_eid",
+        "_ga"
+      ]);
+      AssetRegistry = class {
+        constructor() {
+          this.entriesByUrl = /* @__PURE__ */ new Map();
+          this.usedFilenames = /* @__PURE__ */ new Set();
+          this.hashToLocalPath = /* @__PURE__ */ new Map();
+        }
+        register(rawUrl, sourceKind, dims, base = document.baseURI) {
+          const resolved = resolveUrl(rawUrl, base);
+          if (!resolved) return "";
+          const key = stripTrackingParams(resolved);
+          const existing = this.entriesByUrl.get(key);
+          if (existing) {
+            if (!existing.sourceKinds.includes(sourceKind)) existing.sourceKinds.push(sourceKind);
+            if (dims?.w && (!existing.width || dims.w > existing.width)) existing.width = Math.round(dims.w);
+            if (dims?.h && (!existing.height || dims.h > existing.height)) existing.height = Math.round(dims.h);
+            return key;
+          }
+          const bestUrl = upgradeBestQualityUrl(resolved);
+          const id = `A-${String(this.entriesByUrl.size + 1).padStart(3, "0")}`;
+          const guessExt = (bestUrl.split("?")[0].split("#")[0].split(".").pop() || "").toLowerCase();
+          const ext = /^(png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf|mp4|webm)$/.test(guessExt) ? guessExt === "jpeg" ? "jpg" : guessExt : sourceKind === "font-face" ? "woff2" : "png";
+          const category = categoryForExt(ext, [sourceKind]);
+          const entry = {
+            id,
+            originalUrl: rawUrl,
+            resolvedUrl: resolved,
+            bestQualityUrl: bestUrl,
+            category,
+            localPath: "",
+            mime: "",
+            ext,
+            bytes: null,
+            dataUri: null,
+            hash: null,
+            status: "remote-fallback",
+            width: dims?.w ? Math.round(dims.w) : void 0,
+            height: dims?.h ? Math.round(dims.h) : void 0,
+            sourceKinds: [sourceKind],
+            selected: true
+          };
+          this.entriesByUrl.set(key, entry);
+          return key;
+        }
+        allocateLocalPath(entry) {
+          if (entry.localPath) return entry.localPath;
+          let rawName = "asset";
+          if (entry.resolvedUrl.startsWith("data:")) {
+            rawName = `${entry.category}-${entry.id.toLowerCase()}`;
+          } else if (entry.resolvedUrl.startsWith("blob:")) {
+            rawName = `blob-${entry.id.toLowerCase()}`;
+          } else {
+            try {
+              const u = new URL(entry.bestQualityUrl);
+              const seg = u.pathname.split("/").filter(Boolean).pop() || "asset";
+              rawName = seg.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 48) || "asset";
+            } catch {
+              rawName = `asset-${entry.id.toLowerCase()}`;
+            }
+          }
+          let candidate = `assets/${entry.category}/${rawName}.${entry.ext}`;
+          let n = 2;
+          while (this.usedFilenames.has(candidate)) {
+            candidate = `assets/${entry.category}/${rawName}-${n++}.${entry.ext}`;
+          }
+          this.usedFilenames.add(candidate);
+          entry.localPath = candidate;
+          return candidate;
+        }
+        /** Exhaustive DOM + PerformanceResourceTiming discovery */
+        discoverFromDocument(includeFonts) {
+          for (const img of document.querySelectorAll("img")) {
+            if (img.closest("#cs-host")) continue;
+            const r = img.getBoundingClientRect();
+            const dims = { w: img.naturalWidth || r.width, h: img.naturalHeight || r.height };
+            if (img.currentSrc) this.register(img.currentSrc, "img", dims);
+            if (img.getAttribute("src")) this.register(img.getAttribute("src"), "img", dims);
+            const srcset = img.getAttribute("srcset") || img.dataset.srcset;
+            if (srcset) {
+              const best = pickLargestFromSrcset(srcset);
+              if (best) this.register(best, "srcset", dims);
+            }
+            if (img.dataset.src) this.register(img.dataset.src, "lazy-img", dims);
+            if (img.dataset.lazySrc) this.register(img.dataset.lazySrc, "lazy-img", dims);
+          }
+          for (const s of document.querySelectorAll("picture source, video source")) {
+            if (s.closest("#cs-host")) continue;
+            const ss = s.getAttribute("srcset") || s.dataset.srcset;
+            if (ss) {
+              const best = pickLargestFromSrcset(ss);
+              if (best) this.register(best, "picture");
+            }
+            const src = s.getAttribute("src");
+            if (src) this.register(src, "video");
+          }
+          for (const v of document.querySelectorAll("video")) {
+            if (v.closest("#cs-host")) continue;
+            if (v.poster) this.register(v.poster, "video-poster", { w: v.videoWidth, h: v.videoHeight });
+            if (v.currentSrc || v.src) this.register(v.currentSrc || v.src, "video", { w: v.videoWidth, h: v.videoHeight });
+          }
+          for (const si of document.querySelectorAll("svg image, svg use")) {
+            if (si.closest("#cs-host")) continue;
+            const href = si.getAttribute("href") || si.getAttribute("xlink:href");
+            if (href && !href.startsWith("#")) this.register(href, "svg");
+          }
+          for (const link of document.querySelectorAll("link[rel]")) {
+            const rel = (link.getAttribute("rel") || "").toLowerCase();
+            const href = link.getAttribute("href");
+            if (!href) continue;
+            if (/\b(icon|apple-touch-icon|mask-icon)\b/.test(rel)) this.register(href, "favicon");
+            else if (rel === "preload" || rel === "prefetch") {
+              const asAttr = (link.getAttribute("as") || "").toLowerCase();
+              if (asAttr === "image") this.register(href, "preload");
+              else if (asAttr === "font" && includeFonts) this.register(href, "font-face");
+            }
+          }
+          for (const meta of document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"], meta[property="og:image:url"]')) {
+            const content = meta.getAttribute("content");
+            if (content) this.register(content, "meta-og");
+          }
+          for (const el of document.querySelectorAll("*")) {
+            if (el.id === "cs-host" || el.closest("#cs-host")) continue;
+            const cs = getComputedStyle(el);
+            const props = [
+              ["css-bg", cs.backgroundImage],
+              ["css-mask", cs.maskImage || cs.webkitMaskImage],
+              ["css-border", cs.borderImageSource],
+              ["css-list", cs.listStyleImage],
+              ["css-cursor", cs.cursor]
+            ];
+            for (const [kind, val] of props) {
+              if (!val || val === "none" || val === "auto") continue;
+              for (const m of val.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)) {
+                if (m[2] && !/gradient/.test(m[2])) this.register(m[2], kind);
+              }
+            }
+          }
+          try {
+            for (const perf of performance.getEntriesByType("resource")) {
+              if (!perf.name) continue;
+              if (perf.initiatorType === "img" || /\.(png|jpe?g|gif|webp|avif|svg|ico)(\?|$)/i.test(perf.name)) {
+                this.register(perf.name, "perf-resource");
+              } else if (includeFonts && /\.(woff2?|ttf|otf)(\?|$)/i.test(perf.name)) {
+                this.register(perf.name, "font-face");
+              }
+            }
+          } catch {
+          }
+        }
+        /** Concurrency-6 downloader with SHA-256 content dedupe & magic-byte extension repair */
+        async downloadAll(opts) {
+          const entries = [...this.entriesByUrl.values()].filter((e) => opts.includeFonts || e.category !== "fonts");
+          if (!entries.length) return;
+          if (opts.assetMode === "remote") {
+            entries.forEach((e) => {
+              e.status = "remote-fallback";
+            });
+            return;
+          }
+          let cursor = 0;
+          let done = 0;
+          const CONCURRENCY = 6;
+          const worker = async () => {
+            while (cursor < entries.length) {
+              opts.checkCancel();
+              const entry = entries[cursor++];
+              try {
+                let blob;
+                let ct = "";
+                if (entry.resolvedUrl.startsWith("data:")) {
+                  const resp = await fetch(entry.resolvedUrl);
+                  blob = await resp.blob();
+                  ct = blob.type;
+                } else {
+                  const fetched = await gmFetchBlob(entry.bestQualityUrl, { timeoutMs: 2e4, retries: 2 });
+                  blob = fetched.blob;
+                  ct = fetched.contentType;
+                }
+                let bytes = new Uint8Array(await blob.arrayBuffer());
+                let detected = detectExtFromBytes(bytes, ct, entry.bestQualityUrl);
+                if (opts.convertModernImages && (detected.ext === "webp" || detected.ext === "avif")) {
+                  const png = await transcodeToPng(blob);
+                  if (png) {
+                    bytes = png.bytes;
+                    detected = { ext: "png", mime: "image/png" };
+                    entry.dataUri = png.dataUri;
+                  }
+                }
+                entry.ext = detected.ext;
+                entry.mime = detected.mime;
+                entry.category = categoryForExt(entry.ext, entry.sourceKinds);
+                entry.bytes = bytes;
+                if (!entry.dataUri && bytes.length <= 2 * 1024 * 1024) {
+                  entry.dataUri = await blobToDataUri(new Blob([bytes], { type: entry.mime }));
+                }
+                const hash = await sha256Hex(bytes);
+                entry.hash = hash;
+                const dupPath = this.hashToLocalPath.get(hash);
+                if (dupPath) {
+                  entry.localPath = dupPath;
+                  entry.bytes = null;
+                } else {
+                  const lp = this.allocateLocalPath(entry);
+                  this.hashToLocalPath.set(hash, lp);
+                }
+                entry.status = "downloaded";
+              } catch (err) {
+                entry.status = "remote-fallback";
+                entry.error = err instanceof Error ? err.message : String(err);
+                opts.log.warn(`Asset fetch fallback to remote (${entry.error}): ${entry.bestQualityUrl}`);
+              }
+              done++;
+              opts.progress(62 + Math.round(done / entries.length * 20), "Downloading assets", `${done}/${entries.length} assets…`);
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(CONCURRENCY, entries.length) }, worker));
+        }
+        rewriteUrl(rawUrl, mode, base = document.baseURI) {
+          const resolved = resolveUrl(rawUrl, base);
+          if (!resolved) return rawUrl;
+          const key = stripTrackingParams(resolved);
+          const entry = this.entriesByUrl.get(key);
+          if (!entry) return resolved;
+          if (mode === "local" && entry.status === "downloaded" && entry.localPath) {
+            return entry.localPath;
+          }
+          return entry.bestQualityUrl || entry.resolvedUrl;
+        }
+        getAllEntries() {
+          return [...this.entriesByUrl.values()];
+        }
+      };
+    }
+  });
+
+  // src/userscript/css/extractor.ts
+  function rewriteCssUrls(cssText, baseUrl, assets, assetMode, isFontBlock = false) {
+    return cssText.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (full, _q, raw) => {
+      const trimmed = String(raw || "").trim();
+      if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("data:")) return full;
+      const abs = resolveUrl(trimmed, baseUrl);
+      if (!abs) return full;
+      assets.register(abs, isFontBlock ? "font-face" : "css-url", void 0, baseUrl);
+      const rewritten = assets.rewriteUrl(abs, assetMode, baseUrl);
+      return `url("${rewritten}")`;
+    });
+  }
+  function minifyCssSafe(css) {
+    return css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s*([{};:,])\s*/g, "$1").replace(/;}/g, "}").replace(/\s{2,}/g, " ").trim();
+  }
+  async function resolveImports(cssText, baseUrl, visited, depth, log) {
+    if (depth > 4) return cssText;
+    const importRe = /@import\s+(?:url\(\s*(['"]?)(.*?)\1\s*\)|(['"])(.*?)\3)([^;]*);/gi;
+    const matches = [...cssText.matchAll(importRe)];
+    if (!matches.length) return cssText;
+    let out = cssText;
+    for (const m of matches) {
+      const rawHref = (m[2] || m[4] || "").trim();
+      const media = (m[5] || "").trim();
+      const abs = resolveUrl(rawHref, baseUrl);
+      if (!abs || visited.has(abs)) {
+        out = out.replace(m[0], "");
+        continue;
+      }
+      visited.add(abs);
+      try {
+        const { blob } = await gmFetchBlob(abs, { timeoutMs: 12e3, retries: 1 });
+        let importedCss = await blob.text();
+        importedCss = await resolveImports(importedCss, abs, visited, depth + 1, log);
+        const wrapped = media ? `@media ${media} {
+${importedCss}
+}` : importedCss;
+        out = out.replace(m[0], wrapped);
+      } catch (e) {
+        log.warn(`@import fetch failed (${abs}): ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return out;
+  }
+  function collectShadowCss(root, sheetsOut) {
+    if ("adoptedStyleSheets" in root && Array.isArray(root.adoptedStyleSheets)) {
+      for (const sh of root.adoptedStyleSheets) {
+        sheetsOut.push(sh);
+      }
+    }
+    for (const el of root.querySelectorAll("*")) {
+      if (el.id === "cs-host") continue;
+      const sr = el.shadowRoot;
+      if (sr) {
+        for (const s of sr.styleSheets || []) sheetsOut.push(s);
+        collectShadowCss(sr, sheetsOut);
+      }
+    }
+  }
+  async function extractAllCss(assets, opts) {
+    const chunks = [];
+    const fonts = [];
+    const googleFontLinks = [];
+    const blockedSheets = [];
+    const warnings = [];
+    const visitedImports = /* @__PURE__ */ new Set();
+    let totalSheets = 0;
+    let recoveredSheets = 0;
+    const allSheets = [...document.styleSheets];
+    collectShadowCss(document, allSheets);
+    const seenSheetObj = /* @__PURE__ */ new Set();
+    for (const sheet of allSheets) {
+      if (seenSheetObj.has(sheet)) continue;
+      seenSheetObj.add(sheet);
+      totalSheets++;
+      const href = sheet.href || "";
+      const baseUrl = href || document.baseURI;
+      if (opts.keepRemoteGoogleFonts && /fonts\.googleapis\.com|use\.typekit\.net/i.test(href)) {
+        googleFontLinks.push(href);
+        recoveredSheets++;
+        continue;
+      }
+      let cssText = "";
+      try {
+        const rules = sheet.cssRules;
+        cssText = Array.from(rules).map((r) => r.cssText).join("\n");
+        recoveredSheets++;
+      } catch {
+        if (href) {
+          try {
+            const { blob } = await gmFetchBlob(href, { timeoutMs: 15e3, retries: 1 });
+            cssText = await blob.text();
+            recoveredSheets++;
+          } catch (err) {
+            blockedSheets.push(href);
+            const msg = `Blocked stylesheet fallback (${href}): ${err instanceof Error ? err.message : String(err)}`;
+            warnings.push(msg);
+            opts.log.warn(msg);
+          }
+        } else {
+          blockedSheets.push("(inline/protected stylesheet)");
+        }
+      }
+      if (!cssText) continue;
+      cssText = await resolveImports(cssText, baseUrl, visitedImports, 0, opts.log);
+      for (const ffMatch of cssText.matchAll(/@font-face\s*\{([^}]+)\}/gi)) {
+        const body = ffMatch[1];
+        const famM = body.match(/font-family\s*:\s*(['"]?)([^'";]+)\1/i);
+        const weightM = body.match(/font-weight\s*:\s*([^;]+)/i);
+        const styleM = body.match(/font-style\s*:\s*([^;]+)/i);
+        const urM = body.match(/unicode-range\s*:\s*([^;]+)/i);
+        const fdM = body.match(/font-display\s*:\s*([^;]+)/i);
+        const srcUrls = [...body.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/gi)].map((m) => resolveUrl(m[2], baseUrl)).filter(Boolean);
+        if (opts.includeFonts) {
+          srcUrls.forEach((u) => assets.register(u, "font-face", void 0, baseUrl));
+        }
+        if (famM) {
+          fonts.push({
+            family: famM[2].trim(),
+            srcUrls,
+            weight: weightM ? weightM[1].trim() : "400",
+            style: styleM ? styleM[1].trim() : "normal",
+            unicodeRange: urM ? urM[1].trim() : void 0,
+            fontDisplay: fdM ? fdM[1].trim() : void 0
+          });
+        }
+      }
+      cssText = cssText.replace(/@font-face\s*\{[^}]+\}/gi, (block) => {
+        if (!opts.includeFonts && opts.assetMode === "local") return "";
+        return rewriteCssUrls(block, baseUrl, assets, opts.assetMode, true);
+      });
+      cssText = rewriteCssUrls(cssText, baseUrl, assets, opts.assetMode, false);
+      const mediaAttr = sheet.ownerNode?.getAttribute?.("media");
+      if (mediaAttr && mediaAttr !== "all") {
+        cssText = `@media ${mediaAttr} {
+${cssText}
+}`;
+      }
+      chunks.push(`/* Source: ${href || "inline/CSSOM"} */
+${cssText}`);
+    }
+    let fallbackInlinedCount = 0;
+    if (blockedSheets.length > 0) {
+      const fbRules = ["/* Fallback computed styles for elements affected by blocked stylesheets */"];
+      const fallbackProps = [
+        "display",
+        "position",
+        "width",
+        "height",
+        "padding",
+        "margin",
+        "font-family",
+        "font-size",
+        "font-weight",
+        "line-height",
+        "color",
+        "background-color",
+        "border",
+        "border-radius",
+        "gap",
+        "flex-direction",
+        "justify-content",
+        "align-items"
+      ];
+      for (const el of document.querySelectorAll("body,header,nav,main,section,footer,h1,h2,h3,p,a,button")) {
+        if (el.id === "cs-host" || el.closest("#cs-host")) continue;
+        const sel = stableCssSelector(el);
+        if (!sel) continue;
+        const cs = getComputedStyle(el);
+        const decls = fallbackProps.map((p) => `${p}: ${cs.getPropertyValue(p)}`).filter((d) => !d.endsWith(": none") && !d.endsWith(": auto") && !d.endsWith(": normal"));
+        if (decls.length && fbRules.length < 350) {
+          fbRules.push(`${sel} { ${decls.join("; ")}; }`);
+          fallbackInlinedCount++;
+        }
+      }
+      chunks.push(fbRules.join("\n"));
+    }
+    let pseudoFallbackCount = 0;
+    const joinedSoFar = chunks.join("\n");
+    const pseudoRules = [];
+    for (const el of document.querySelectorAll("*")) {
+      if (el.id === "cs-host" || el.closest("#cs-host")) continue;
+      for (const pseudo of ["::before", "::after"]) {
+        let pcs;
+        try {
+          pcs = getComputedStyle(el, pseudo);
+        } catch {
+          continue;
+        }
+        if (!pcs.content || pcs.content === "none" || pcs.content === "normal") continue;
+        const sel = stableCssSelector(el);
+        if (!sel) continue;
+        const idOrCls = el.id ? `#${el.id}${pseudo}` : typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}${pseudo}` : "";
+        if (idOrCls && joinedSoFar.includes(idOrCls)) continue;
+        if (pseudoRules.length < 80) {
+          pseudoRules.push(`${sel}${pseudo} { content: ${pcs.content}; display: ${pcs.display}; color: ${pcs.color}; }`);
+          pseudoFallbackCount++;
         }
       }
     }
-    if (en.h) {
-      let x = 0; goto(en, 0, getY(en));
-      for (let steps = 0; steps < MAX_STEPS; steps++) {
-        checkCancel();
-        const mX = maxX(en);
-        if (steps > 0 && x >= mX - 1) break;
-        x = Math.min(x + Math.max(120, Math.floor(viewW(en) * 0.75)), mX);
-        goto(en, x, getY(en)); await settle(120, 700);
-        if (x >= mX - 1 && maxX(en) <= mX + 1) break;
-      }
+    if (pseudoRules.length) {
+      chunks.push(`/* Pseudo-element fallbacks */
+${pseudoRules.join("\n")}`);
     }
-    goto(en, 0, 0);
-    await waitRaf2();
-  }
-
-  async function waitAssets() {
-    await Promise.all([...document.images].map(async img => {
-      if (!img.complete) {
-        await Promise.race([new Promise(res => { img.addEventListener("load", res, { once: true }); img.addEventListener("error", res, { once: true }); }), sleep(2800)]);
-      }
-      if (img.complete && img.naturalWidth > 0 && img.decode) {
-        try { await Promise.race([img.decode(), sleep(600)]); } catch (_) {}
-      }
-    }));
-    await Promise.all([...document.querySelectorAll("video")].map(async v => {
-      if (v.readyState >= 2 || (!v.currentSrc && !v.src && !v.querySelector("source"))) return;
-      try { v.preload = "auto"; v.muted = true; v.play().catch(() => {}); } catch (_) {}
-      await Promise.race([new Promise(res => { v.addEventListener("loadeddata", res, { once: true }); v.addEventListener("error", res, { once: true }); }), sleep(1800)]);
-    }));
-    try { await Promise.race([document.fonts.ready, sleep(2500)]); } catch (_) {}
-  }
-
-  /* temporarily lay out every scroll area at its full content size so nothing is clipped */
-  function expandScrollers(entries, ancSet, origClip) {
-    const saved = new Map();
-    const recordClip = el => {
-      const cs = getComputedStyle(el);
-      if (/hidden|clip|auto|scroll|overlay/.test(cs.overflowX) || /hidden|clip|auto|scroll|overlay/.test(cs.overflowY)) {
-        origClip.add(el);
-      }
+    let finalCss = chunks.join("\n\n");
+    if (opts.minify) finalCss = minifyCssSafe(finalCss);
+    const usedDataVAttrs = /\[data-v-[a-z0-9]+/i.test(finalCss);
+    return {
+      cssText: finalCss,
+      fonts,
+      googleFontLinks,
+      recoveredSheets,
+      totalSheets,
+      blockedSheets,
+      fallbackInlinedCount,
+      pseudoFallbackCount,
+      usedDataVAttrs,
+      warnings
     };
-    const touch = (el, props) => {
-      if (!saved.has(el)) { recordClip(el); saved.set(el, el.getAttribute("style")); }
-      for (const [k, v] of props) el.style.setProperty(k, v, "important");
-    };
-    const de = document.documentElement, bd = document.body;
-    const baseW = de ? de.clientWidth : innerWidth;
-    if (de) touch(de, [["width", baseW + "px"], ["min-width", baseW + "px"], ["max-width", baseW + "px"]]);
-    if (bd) touch(bd, [["width", bd.clientWidth + "px"], ["max-width", bd.clientWidth + "px"]]);
-    // Only expand vertical inner scroll panels; keep horizontal widths intact so sliders never spill into page width!
-    const list = entries.filter(e => !e.isWin && e.v);
-    const dims = list.map(e => ({ e, sh: e.el.scrollHeight, ow: e.el.offsetWidth, oh: e.el.offsetHeight, ch: e.el.clientHeight }));
-    for (const d of dims) {
-      const el = d.e.el;
-      const props = [["overflow-y", "visible"], ["max-height", "none"], ["box-sizing", "border-box"], ["height", (d.sh + (d.oh - d.ch)) + "px"], ["width", d.ow + "px"]];
-      touch(el, props);
-      const up = n => n.parentElement || (n.getRootNode && n.getRootNode() && n.getRootNode().host) || null;
-      for (let a = up(el); a && a.nodeType === 1; a = up(a)) {
-        ancSet.add(a);
-        const cs = getComputedStyle(a);
-        if (/hidden|clip|auto|scroll|overlay/.test(cs.overflowY)) touch(a, [["overflow-y", "visible"]]);
-      }
+  }
+  var init_extractor = __esm({
+    "src/userscript/css/extractor.ts"() {
+      "use strict";
+      init_utils();
     }
-    return () => { for (const [el, attr] of saved) { if (attr === null) el.removeAttribute("style"); else el.setAttribute("style", attr); } };
-  }
+  });
 
-  /* ───────────────────────── build context ───────────────────────── */
-  const assetUrls = new Set();
-  const newCtx = max => ({ seen: 0, max, urls: assetUrls, fonts: new Set(), watch: new Map(), nodeOf: new Map(), ipC: new Map(), meta: new Map(), ancSet: new Set(), ancNodes: new Set(), origClip: new WeakSet(), liveEls: new WeakSet(), maskJobs: [], canvasShots: new WeakMap(), _rotParent: null });
-
-  /* ───────────────────────── node builders ───────────────────────── */
-  function bgLayers(cs, ctx) {
-    const img = cs.backgroundImage; if (!img || img === "none") return [];
-    const imgs = splitTop(img), sizes = splitTop(cs.backgroundSize), pos = splitTop(cs.backgroundPosition), rep = splitTop(cs.backgroundRepeat);
-    return imgs.map((v, i) => {
-      const L = { size: sizes[i % sizes.length] || "auto", position: pos[i % pos.length] || "0% 0%", repeat: rep[i % rep.length] || "repeat" };
-      const urls = [...v.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)];
-      if (urls.length && !/gradient/.test(v)) {
-        const picked = urls[urls.length - 1][2];
-        L.kind = "image"; L.url = picked; if (!/^data:/.test(picked)) ctx.urls.add(picked);
-      } else { L.kind = "gradient"; L.value = normColorsInCss(v, cs.color); }
-      return L;
-    });
-  }
-  const bside = (cs, s) => {
-    const w = num(cs["border" + s + "Width"]), st = cs["border" + s + "Style"];
-    return (w > 0 && st !== "none" && st !== "hidden") ? { width: P(w), style: st, color: normColor(cs["border" + s + "Color"]) } : null;
-  };
+  // src/userscript/dom/captureTree.ts
   function resolveRadiusPx(raw, bw, bh) {
     const s = String(raw || "").trim().split(/\s+/)[0] || "0";
     if (s.endsWith("%")) {
       const pct = parseFloat(s);
       const ref = Math.min(bw || 0, bh || 0);
-      return Number.isFinite(pct) && ref > 0 ? Math.max(0, (pct / 100) * ref) : 0;
+      return Number.isFinite(pct) && ref > 0 ? Math.max(0, pct / 100 * ref) : 0;
     }
     return Math.max(0, num(s));
   }
-  function styleOf(cs, ctx, bw = 0, bh = 0, vScale = 1) {
-    const VS = v => P(num(v) * vScale);
-    const fam = cs.fontFamily || "Inter";
-    const z = cs.zIndex === "auto" ? null : parseInt(cs.zIndex, 10);
-    const borders = { top: bside(cs, "Top"), right: bside(cs, "Right"), bottom: bside(cs, "Bottom"), left: bside(cs, "Left") };
-    const bmax = Math.max(0, ...Object.values(borders).map(b => b ? b.width : 0));
-    const ow = num(cs.outlineWidth);
-    const bgClip = cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text" ? "text" : cs.backgroundClip;
-    let radii = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"].map(c => P(resolveRadiusPx(cs["border" + c + "Radius"], bw, bh)));
-    let clipFromPath = false;
-    const cp = cs.clipPath;
-    if (cp && cp !== "none") {
-      if (/^circle\(/i.test(cp) && bw > 0 && bh > 0) {
-        const cr = P(Math.min(bw, bh) / 2); radii = [cr, cr, cr, cr]; clipFromPath = true;
+  function applyTextTransform(s, tt) {
+    if (tt === "uppercase") return s.toUpperCase();
+    if (tt === "lowercase") return s.toLowerCase();
+    if (tt === "capitalize") return s.replace(/(^|[\s\-_(])(\p{L})/gu, (_, p, c) => p + c.toUpperCase());
+    return s;
+  }
+  function bgLayersOf(cs, urlsOut) {
+    const img = cs.backgroundImage;
+    if (!img || img === "none") return [];
+    const imgs = splitTopLevel(img);
+    const sizes = splitTopLevel(cs.backgroundSize);
+    const pos = splitTopLevel(cs.backgroundPosition);
+    const rep = splitTopLevel(cs.backgroundRepeat);
+    return imgs.map((v, i) => {
+      const L = {
+        size: sizes[i % sizes.length] || "auto",
+        position: pos[i % pos.length] || "0% 0%",
+        repeat: rep[i % rep.length] || "repeat"
+      };
+      const urls = [...v.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)/g)];
+      if (urls.length && !/gradient/.test(v)) {
+        const picked = urls[urls.length - 1][2];
+        L.kind = "image";
+        L.url = picked;
+        if (!/^data:/.test(picked)) urlsOut.add(picked);
       } else {
-        const rm = cp.match(/^inset\([^)]*\bround\s+([^)]+)\)/i);
-        if (rm) {
-          const rVal = P(resolveRadiusPx(rm[1], bw, bh));
-          if (rVal > 0 && radii.every(x => x === 0)) { radii = [rVal, rVal, rVal, rVal]; clipFromPath = true; }
-        }
+        L.kind = "gradient";
+        L.value = normColorsInCss(v, cs.color);
       }
-    }
-    return {
-      display: cs.display, position: cs.position, zIndex: Number.isFinite(z) ? z : null,
-      flexDirection: cs.flexDirection, flexWrap: cs.flexWrap, justifyContent: cs.justifyContent, alignItems: cs.alignItems, alignContent: cs.alignContent,
-      gap: VS(cs.gap), rowGap: VS(cs.rowGap), columnGap: VS(cs.columnGap),
-      padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(VS),
-      backgroundColor: normColor(cs.backgroundColor), backgroundLayers: bgClip === "text" ? [] : bgLayers(cs, ctx), backgroundClip: bgClip,
-      color: normColor(cs.color),
-      fontFamily: fam.split(",")[0].replace(/["']/g, "").trim(), fontFamilyStack: fam, fontSize: VS(cs.fontSize),
-      fontWeight: cs.fontWeight, fontStyle: cs.fontStyle,
-      lineHeight: cs.lineHeight === "normal" ? null : VS(cs.lineHeight), textAlign: cs.textAlign,
-      letterSpacing: cs.letterSpacing === "normal" ? 0 : P(num(cs.letterSpacing)),
-      borders, borderColor: normColor(cs.borderTopColor), borderWidth: bmax,
-      radii,
-      borderRadius: radii[0],
-      boxShadow: cs.boxShadow === "none" ? null : normColorsInCss(cs.boxShadow),
-      filter: cs.filter === "none" ? null : cs.filter,
-      backdropFilter: (cs.backdropFilter || cs.webkitBackdropFilter || "none") === "none" ? null : (cs.backdropFilter || cs.webkitBackdropFilter),
-      mixBlendMode: cs.mixBlendMode === "normal" ? null : cs.mixBlendMode,
-      clipPath: cs.clipPath === "none" ? null : cs.clipPath,
-      maskImage: (cs.maskImage || cs.webkitMaskImage || "none") === "none" ? null : (cs.maskImage || cs.webkitMaskImage),
-      overflowX: cs.overflowX, overflowY: cs.overflowY,
-      clip: clipFromPath || (ctx && ctx._curEl && ctx.origClip && ctx.origClip.has(ctx._curEl)) || /hidden|clip|auto|scroll|overlay/.test(cs.overflowX) || /hidden|clip|auto|scroll|overlay/.test(cs.overflowY),
-      objectFit: cs.objectFit, objectPosition: cs.objectPosition,
-      outline: ow > 0 && cs.outlineStyle !== "none" ? { width: P(ow), style: cs.outlineStyle, color: normColor(cs.outlineColor), offset: P(num(cs.outlineOffset)) } : null,
-      opacity: Number(cs.opacity)
-    };
+      return L;
+    });
   }
-  function textStyleOf(cs, ctx, _vScale = 1) {
-    const fam = cs.fontFamily || "Inter", tdl = cs.textDecorationLine;
-    const isClipText = cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text";
-    return {
-      fontFamily: fam.split(",")[0].replace(/["']/g, "").trim(), fontFamilyStack: fam, fontSize: P(num(cs.fontSize)),
-      fontWeight: cs.fontWeight, fontStyle: cs.fontStyle,
-      lineHeight: cs.lineHeight === "normal" ? null : P(num(cs.lineHeight)),
-      letterSpacing: cs.letterSpacing === "normal" ? 0 : P(num(cs.letterSpacing)),
-      wordSpacing: cs.wordSpacing === "normal" ? 0 : P(num(cs.wordSpacing)),
-      textAlign: cs.textAlign, textTransform: cs.textTransform, color: normColor(cs.color),
-      fill: normColor(cs.webkitTextFillColor),
-      backgroundClip: isClipText ? "text" : cs.backgroundClip,
-      backgroundLayers: isClipText && ctx ? bgLayers(cs, ctx) : [],
-      textDecoration: tdl && tdl !== "none" ? { line: tdl, style: cs.textDecorationStyle, color: normColor(cs.textDecorationColor) || normColor(cs.color) } : null,
-      textShadow: cs.textShadow === "none" ? null : normColorsInCss(cs.textShadow),
-      whiteSpace: cs.whiteSpace, textOverflow: cs.textOverflow,
-      iconFont: /icon|awesome|material|glyph|symbols|fontello|ionicons|feather|icomoon|remix|tabler|lucide/i.test(cs.fontFamily || "")
-    };
+  function stackingContextSort(items) {
+    return items.map((item, idx) => {
+      const cs = getComputedStyle(item.el);
+      const positioned = cs.position !== "static";
+      const z = cs.zIndex === "auto" ? 0 : parseInt(cs.zIndex, 10) || 0;
+      const hasStacking = positioned || z !== 0 || parseFloat(cs.opacity) < 1 || cs.transform !== "none";
+      const rank = hasStacking ? z < 0 ? -1e4 + z : positioned || z > 0 ? 1e3 + z : 1 : 0;
+      return { item, idx, rank };
+    }).sort((a, b) => a.rank - b.rank || a.idx - b.idx).map((x) => x.item);
   }
-  const unescapeCss = s => s.replace(/\\([0-9a-fA-F]{1,6})\s?/g, (_, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (_) { return ""; } }).replace(/\\(.)/g, "$1");
-  function parseContent(c, el) {
-    let out = "", m;
-    const re = /"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|attr\(([^)]+)\)|open-quote|close-quote/g;
-    while ((m = re.exec(c))) {
-      if (m[1] !== undefined) out += unescapeCss(m[1]);
-      else if (m[2] !== undefined) out += unescapeCss(m[2]);
-      else if (m[3]) out += el.getAttribute(m[3].trim()) || "";
-      else out += m[0] === "open-quote" ? "“" : "”";
-    }
-    return out;
-  }
-
-  /* real text nodes → one entry per text node with per-line geometry */
-  function textNode(tn, el, ecs, org, ctx, view) {
-    const raw = tn.data;
-    const preserve = /pre/.test(ecs.whiteSpace);
-    if (!(preserve ? raw.replace(/\s/g, "") : raw.trim())) return null;
-    const rg = el.ownerDocument.createRange(); rg.selectNodeContents(tn);
-    if (!rg.getClientRects().length) return null;
-    const bb = rg.getBoundingClientRect(); if (bb.width < 0.1 && bb.height < 0.1) return null;
-    const lines = [];
-    if (raw.length > 6000) lines.push({ text: raw, left: bb.left, right: bb.right, top: bb.top, bottom: bb.bottom, h: bb.height });
-    else {
-      const re = /\S+\s*/g; let m, cur = null;
-      while ((m = re.exec(raw))) {
-        const core = m[0].replace(/\s+$/, "");
-        rg.setStart(tn, m.index); rg.setEnd(tn, m.index + core.length);
-        const b = rg.getBoundingClientRect(); if (b.width < 0.01 && b.height < 0.01) continue;
-        if (cur && Math.abs(b.top - cur.top) < Math.max(2, cur.h * 0.5)) {
-          cur.text += m[0]; cur.right = Math.max(cur.right, b.right); cur.left = Math.min(cur.left, b.left);
-          cur.top = Math.min(cur.top, b.top); cur.bottom = Math.max(cur.bottom, b.bottom);
-        } else { cur = { text: m[0], left: b.left, right: b.right, top: b.top, bottom: b.bottom, h: b.height }; lines.push(cur); }
-      }
-    }
-    if (!lines.length) return null;
-    const sx = view.scrollX, sy = view.scrollY, tt = ecs.textTransform;
-    const outLines = lines.map(l => ({
-      text: applyTT(preserve ? l.text.replace(/\s+$/, "") : l.text.replace(/\s+/g, " ").trim(), tt),
-      bounds: { x: P(l.left + sx - org.x), y: P(l.top + sy - org.y), width: P(l.right - l.left), height: P(l.bottom - l.top) }
-    })).filter(l => l.text);
-    if (!outLines.length) return null;
-    const L = Math.min(...lines.map(l => l.left)), T = Math.min(...lines.map(l => l.top));
-    const R = Math.max(...lines.map(l => l.right)), B = Math.max(...lines.map(l => l.bottom));
-    const vs = ctx._curScale || 1;
-    const st = textStyleOf(ecs, ctx, vs);
-    const full = outLines.map(l => l.text).join(preserve ? "\n" : " ");
-    const gw = R - L, gh = B - T;
-    if ((st.iconFont || hasPuaGlyph(full)) && outLines.length <= 1) {
-      const iconUri = rasterizeIconText(full, ecs, gw, gh);
-      if (iconUri) {
-        ctx.seen++;
-        return [{
-          id: "", type: "image", tag: "#icon-glyph", idAttribute: "", className: "", name: `icon (${st.fontFamily})`,
-          bounds: { x: P(L + sx - org.x), y: P(T + sy - org.y), width: P(gw), height: P(gh) },
-          text: "", asset: { kind: "image", url: iconUri, alt: full, naturalWidth: Math.round(gw * 2), naturalHeight: Math.round(gh * 2) },
-          style: { opacity: 1, objectFit: "contain" }, children: []
-        }];
-      }
-    }
-    // If multi-line inline span has staggered left X (e.g. inline link starting mid-line and wrapping), split per-line so line 1 never shifts left!
-    const staggered = outLines.length > 1 && (ecs.display === "inline" || outLines.some(l => Math.abs(l.bounds.x - outLines[0].bounds.x) > 4));
-    ctx.fonts.add(`${st.fontFamily}|${st.fontWeight}|${st.fontStyle}`);
-    if (staggered) {
-      return outLines.map(l => {
-        ctx.seen++;
-        return {
-          id: "", type: "text", tag: "#text", idAttribute: "", className: "", name: l.text.slice(0, 40),
-          bounds: l.bounds, text: l.text, lines: [l], asset: null, style: st, children: []
-        };
-      });
-    }
-    ctx.seen++;
-    return [{
-      id: "", type: "text", tag: "#text", idAttribute: "", className: "", name: full.slice(0, 40),
-      bounds: { x: P(L + sx - org.x), y: P(T + sy - org.y), width: P(gw), height: P(gh) },
-      text: full, lines: outLines, asset: null, style: st, children: []
-    }];
-  }
-  /* single-line text node from known viewport-space geometry (pseudo-elements, markers, form values) */
-  function simpleText(text, box, org, view, cs, extra, ctx) {
-    const st = textStyleOf(cs, ctx);
-    const b = { x: P(box.x + view.scrollX - org.x), y: P(box.y + view.scrollY - org.y), width: P(box.w), height: P(box.h) };
-    if (st.iconFont || hasPuaGlyph(text)) {
-      const iconUri = rasterizeIconText(text, cs, box.w, box.h);
-      if (iconUri) {
-        return Object.assign({
-          id: "", type: "image", tag: "#icon-glyph", idAttribute: "", className: "", name: `icon (${st.fontFamily})`,
-          bounds: b, text: "", asset: { kind: "image", url: iconUri, alt: text, naturalWidth: Math.round(box.w * 2), naturalHeight: Math.round(box.h * 2) },
-          style: { opacity: 1, objectFit: "contain" }, children: []
-        }, extra || {});
-      }
-    }
-    return Object.assign({
-      id: "", type: "text", tag: "#text", idAttribute: "", className: "", name: text.slice(0, 40),
-      bounds: b, text, lines: [{ text, bounds: Object.assign({}, b) }], asset: null, style: st, children: []
-    }, extra || {});
-  }
-
-  /* tail / first line helpers for placing pseudo-elements and list markers */
-  function lastTail(el, view) {
-    const nodes = [...el.childNodes];
-    for (let i = nodes.length - 1; i >= 0; i--) {
-      const n = nodes[i];
-      if (n.nodeType === 3 && n.data.trim()) {
-        const rg = el.ownerDocument.createRange(); rg.selectNodeContents(n); const rs = rg.getClientRects();
-        if (rs.length) { const b = rs[rs.length - 1]; return { left: b.left, right: b.right, top: b.top, bottom: b.bottom }; }
-      } else if (n.nodeType === 1 && !SKIP.has(n.tagName.toUpperCase())) {
-        const c = view.getComputedStyle(n);
-        if (c.display === "none" || c.position === "absolute" || c.position === "fixed") continue;
-        const b = n.getBoundingClientRect(); if (b.width > 0 || b.height > 0) return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
-      }
-    }
-    return null;
-  }
-  function firstLine(el, view) {
-    for (const n of el.childNodes) {
-      if (n.nodeType === 3 && n.data.trim()) {
-        const rg = el.ownerDocument.createRange(); rg.selectNodeContents(n); const rs = rg.getClientRects();
-        if (rs.length) return { left: rs[0].left, top: rs[0].top, height: rs[0].height };
-      } else if (n.nodeType === 1 && !SKIP.has(n.tagName.toUpperCase())) {
-        const c = view.getComputedStyle(n);
-        if (c.display === "none" || c.position === "absolute" || c.position === "fixed") continue;
-        const b = n.getBoundingClientRect();
-        if (b.width > 0 || b.height > 0) return { left: b.left, top: b.top, height: Math.min(b.height, num(c.lineHeight) || num(c.fontSize) * 1.2) };
-      }
-    }
-    return null;
-  }
-
-  /* ::before / ::after */
-  function pseudoNode(el, which, ecs, r, org, ctx, view) {
-    if (!r) return null;
-    let pcs; try { pcs = view.getComputedStyle(el, which); } catch (_) { return null; }
-    const content = pcs.content;
-    if (!content || content === "none" || content === "normal") return null;
-    if (pcs.display === "none" || pcs.visibility === "hidden" || parseFloat(pcs.opacity) === 0) return null;
-    let url = null, text = "";
-    const um = content.match(/url\(\s*(['"]?)(.*?)\1\s*\)/);
-    if (um && !/gradient/.test(content)) url = um[2]; else text = applyTT(parseContent(content, el), pcs.textTransform);
-    const bl = num(pcs.borderLeftWidth), br = num(pcs.borderRightWidth), bt = num(pcs.borderTopWidth), bb = num(pcs.borderBottomWidth);
-    const pl = num(pcs.paddingLeft), pr = num(pcs.paddingRight), pt = num(pcs.paddingTop), pb = num(pcs.paddingBottom);
-    const hasBorder = (bl + br + bt + bb) > 0 && pcs.borderTopStyle !== "none";
-    const hasBox = !!normColor(pcs.backgroundColor) || pcs.backgroundImage !== "none" || hasBorder || pcs.boxShadow !== "none";
-    if (!url && !text && !hasBox) return null;
-    const fs = num(pcs.fontSize), lh = pcs.lineHeight === "normal" ? fs * 1.2 : num(pcs.lineHeight);
-    const cb = pcs.boxSizing === "border-box", padW = pl + pr + bl + br, padH = pt + pb + bt + bb;
-    const w = num(pcs.width), h = num(pcs.height), tw = text ? measure(text, pcs) : 0;
-    const W = w > 0 ? (cb ? w : w + padW) : tw + padW;
-    let H = h > 0 ? (cb ? h : h + padH) : ((text ? lh : 0) + padH);
-    if (url && W <= padW) return null;
-    if (url && H <= padH) H = W;
-    if (W <= 0 || H <= 0) return null;
-    /* containing block / flow position */
-    const ebl = num(ecs.borderLeftWidth), ebr = num(ecs.borderRightWidth), ebt = num(ecs.borderTopWidth), ebb = num(ecs.borderBottomWidth);
-    const epl = num(ecs.paddingLeft), epr = num(ecs.paddingRight), ept = num(ecs.paddingTop), epb = num(ecs.paddingBottom);
-    const cbx = r.left + ebl, cby = r.top + ebt, cbw = r.width - ebl - ebr, cbh = r.height - ebt - ebb;
-    const cl = cbx + epl, ct = cby + ept, cr = cbx + cbw - epr, cbm = cby + cbh - epb;
-    const ml = num(pcs.marginLeft), mt = num(pcs.marginTop), mr = num(pcs.marginRight), mb = num(pcs.marginBottom);
-    const pos = pcs.position; let x, y;
-    if (pos === "absolute" || pos === "fixed") {
-      let bx = cbx, by = cby, bw = cbw, bh = cbh;
-      if (pos === "fixed") { bx = 0; by = 0; bw = view.innerWidth; bh = view.innerHeight; }
-      else if (ecs.position === "static") {
-        const a = el.offsetParent;
-        if (a && a !== el.ownerDocument.body) {
-          const ar = a.getBoundingClientRect(), acs = view.getComputedStyle(a);
-          bx = ar.left + num(acs.borderLeftWidth); by = ar.top + num(acs.borderTopWidth);
-          bw = ar.width - num(acs.borderLeftWidth) - num(acs.borderRightWidth); bh = ar.height - num(acs.borderTopWidth) - num(acs.borderBottomWidth);
-        } else { bx = -view.scrollX; by = -view.scrollY; bw = view.innerWidth; bh = view.innerHeight; }
-      }
-      x = pcs.left !== "auto" ? bx + num(pcs.left) + ml : (pcs.right !== "auto" ? bx + bw - num(pcs.right) - W - mr : cl + ml);
-      y = pcs.top !== "auto" ? by + num(pcs.top) + mt : (pcs.bottom !== "auto" ? by + bh - num(pcs.bottom) - H - mb : ct + mt);
-    } else {
-      const after = which === "::after", blockish = /^(block|flex|grid|list-item|table|flow-root)/.test(pcs.display);
-      const pflex = /flex|grid/.test(ecs.display);
-      const tail = after ? lastTail(el, view) : null;
-      if (!after) {
-        x = pcs.cssFloat === "right" ? cr - W - mr : cl + ml;
-        const pLH = ecs.lineHeight === "normal" ? num(ecs.fontSize) * 1.2 : num(ecs.lineHeight);
-        y = ct + mt + ((!blockish && !pflex) ? Math.max(0, (pLH - H) / 2) : 0);
-      } else if (pflex && /space-between|flex-end|end/.test(ecs.justifyContent) && !/column/.test(ecs.flexDirection)) {
-        x = cr - W - mr; y = ct + mt;
-      } else if (blockish && !pflex) { x = cl + ml; y = tail ? tail.bottom + mt : cbm - H - mb; }
-      else if (tail) { x = tail.right + ml + (pflex ? num(ecs.columnGap) : 0); y = tail.top + Math.max(0, (tail.bottom - tail.top - H) / 2); }
-      else { x = cl + ml; y = ct + mt; }
-    }
-    if (pcs.clipPath && /^inset\(\s*(?:50|100)%/i.test(pcs.clipPath)) return null;
-    if (pcs.maxHeight === "0px" || pcs.maxWidth === "0px") return null;
-    /* transform on the pseudo (translate(-50%,-50%), rotate, scale) */
-    const m = parseMatrix(pcs.transform); let W2 = W, H2 = H, tr = null;
-    if (m) {
-      const sxs = Math.hypot(m.a, m.b), sys = Math.hypot(m.c, m.d), rot = Math.atan2(m.b, m.a) * 180 / Math.PI;
-      const cx0 = x + W / 2 + m.e, cy0 = y + H / 2 + m.f;
-      if (Math.abs(rot) < 0.5) { W2 = W * sxs; H2 = H * sys; } else tr = { matrix: pcs.transform, rotation: r2(rot), scaleX: r2(sxs), scaleY: r2(sys) };
-      x = cx0 - W2 / 2; y = cy0 - H2 / 2;
-    }
-    if (W2 < 0.5 || H2 < 0.5) return null;
-    const bounds = { x: P(x + view.scrollX - org.x), y: P(y + view.scrollY - org.y), width: P(W2), height: P(H2) };
-    ctx.seen++;
-    if (url) {
-      if (!/^data:/.test(url)) ctx.urls.add(url);
-      return { id: "", type: "image", tag: which, idAttribute: "", className: "", name: which, pseudo: which, bounds, text: "",
-        asset: { kind: "image", url, alt: "", naturalWidth: 0, naturalHeight: 0 }, style: styleOf(pcs, ctx, W2, H2), transform: tr, children: [] };
-    }
-    if (!hasBox && text) return simpleText(text, { x, y, w: W2, h: H2 }, org, view, pcs, { pseudo: which, transform: tr }, ctx);
-    const node = { id: "", type: "container", tag: which, idAttribute: "", className: "", name: which, pseudo: which, bounds, text: "",
-      asset: null, style: styleOf(pcs, ctx, W2, H2), transform: tr, children: [] };
-    if (text) {
-      const lineH = Math.min(lh, Math.max(0, H - padH)) || lh;
-      const ty = y + pt + bt + Math.max(0, (H - padH - lineH) / 2);
-      node.children.push(simpleText(text, { x: x + pl + bl, y: ty, w: Math.max(0, W - padW), h: lineH },
-        { x: x + view.scrollX, y: y + view.scrollY }, view, pcs, { pseudo: which }, ctx));
-      ctx.seen++;
-    }
-    return node;
-  }
-
-  /* list markers (bullets / numbers) */
-  const roman = n => { const m = [[1000,"m"],[900,"cm"],[500,"d"],[400,"cd"],[100,"c"],[90,"xc"],[50,"l"],[40,"xl"],[10,"x"],[9,"ix"],[5,"v"],[4,"iv"],[1,"i"]]; let s = ""; for (const [v, c] of m) while (n >= v) { s += c; n -= v; } return s; };
-  const alpha = n => { let s = ""; while (n > 0) { n--; s = String.fromCharCode(97 + n % 26) + s; n = Math.floor(n / 26); } return s; };
-  function markerNode(el, cs, r, org, ctx, view) {
-    if (!r || cs.display !== "list-item" || cs.listStylePosition === "inside") return null;
-    const t = cs.listStyleType; if (!t || t === "none") return null;
-    let n = 1;
-    const par = el.parentElement;
-    if (par) {
-      const start = par.tagName === "OL" ? parseInt(par.getAttribute("start") || "1", 10) : 1;
-      n = Number.isFinite(start) ? start : 1;
-      for (const s of par.children) { if (s === el) break; if (view.getComputedStyle(s).display === "list-item") n++; }
-    }
-    let txt;
-    if (t === "disc") txt = "•"; else if (t === "circle") txt = "◦"; else if (t === "square") txt = "▪";
-    else if (t === "decimal" || t === "decimal-leading-zero") txt = (t === "decimal" ? n : String(n).padStart(2, "0")) + ".";
-    else if (t === "lower-alpha" || t === "lower-latin") txt = alpha(n) + ".";
-    else if (t === "upper-alpha" || t === "upper-latin") txt = alpha(n).toUpperCase() + ".";
-    else if (t === "lower-roman") txt = roman(n) + "."; else if (t === "upper-roman") txt = roman(n).toUpperCase() + ".";
-    else return null;
-    const fl = firstLine(el, view) || { left: r.left, top: r.top, height: num(cs.fontSize) * 1.2 };
-    const fs = num(cs.fontSize), w = measure(txt, cs), lh = cs.lineHeight === "normal" ? fs * 1.2 : num(cs.lineHeight);
-    ctx.seen++;
-    return simpleText(txt, { x: fl.left - w - fs * 0.4, y: fl.top + Math.max(0, (fl.height - lh) / 2), w, h: lh }, org, view, cs, { marker: true });
-  }
-
-  /* form controls render their value via the UA shadow tree — emit it as text */
-  function controlChildren(el, tag, cs, r, _org, ctx, view) {
-    const out = [];
-    const bl = num(cs.borderLeftWidth), bt = num(cs.borderTopWidth), br = num(cs.borderRightWidth), bb = num(cs.borderBottomWidth);
-    const pl = num(cs.paddingLeft), pt = num(cs.paddingTop), pr = num(cs.paddingRight), pb = num(cs.paddingBottom);
-    const box = { x: r.left + bl + pl, y: r.top + bt + pt, w: Math.max(0, r.width - bl - br - pl - pr), h: Math.max(0, r.height - bt - bb - pt - pb) };
-    let value = "", ph = false;
-    if (tag === "select") { const o = el.selectedOptions && el.selectedOptions[0]; value = o ? tidy(o.textContent) : ""; }
-    else if (tag === "textarea") { value = el.value; if (!value) { value = el.placeholder || ""; ph = true; } }
-    else {
-      const type = (el.type || "text").toLowerCase();
-      if (/^(button|submit|reset)$/.test(type)) value = el.value || "";
-      else if (/^(checkbox|radio|range|color|file|image|hidden)$/.test(type)) value = "";
-      else { value = el.value; if (type === "password" && value) value = "•".repeat(value.length); if (!value) { value = el.placeholder || ""; ph = true; } }
-    }
-    if (!value) return out;
-    let scs = cs;
-    if (ph) { try { scs = view.getComputedStyle(el, "::placeholder"); } catch (_) { scs = cs; } }
-    const t = simpleText(value, box, { x: r.left + view.scrollX, y: r.top + view.scrollY }, view, cs, { control: true, placeholder: ph });
-    t.style.color = normColor(scs.color) || normColor(cs.color);
-    t.style.verticalAlign = tag === "textarea" ? "top" : "middle";
-    t.style.whiteSpace = tag === "textarea" ? "pre-wrap" : "nowrap";
-    if (tag === "select") t.style.textAlign = "left";
-    ctx.seen++; out.push(t); return out;
-  }
-
-  /* inline SVG with computed paint inlined, <use> / gradients / clip-paths resolved */
-  const SVG_SHAPES = new Set(["path","circle","ellipse","rect","line","polyline","polygon","text","tspan","textPath","use"]);
-  const kebab = s => s.replace(/[A-Z]/g, m => "-" + m.toLowerCase());
   function svgOverflowUnion(svg, cs, r) {
     const ovVisible = /visible/i.test(cs.overflowX) || /visible/i.test(cs.overflowY) || /visible/i.test(svg.getAttribute("overflow") || "");
     if (!ovVisible || r.width < 1 || r.height < 1) return null;
-    let L = r.left, T = r.top, R = r.right, B = r.bottom;
+    let L = r.left;
+    let T = r.top;
+    let R = r.right;
+    let B = r.bottom;
     for (const kid of svg.querySelectorAll("path,rect,circle,ellipse,line,polyline,polygon,text,tspan,use,g")) {
       const kr = kid.getBoundingClientRect();
       if (kr.width <= 0 && kr.height <= 0) continue;
-      L = Math.min(L, kr.left); T = Math.min(T, kr.top);
-      R = Math.max(R, kr.right); B = Math.max(B, kr.bottom);
+      L = Math.min(L, kr.left);
+      T = Math.min(T, kr.top);
+      R = Math.max(R, kr.right);
+      B = Math.max(B, kr.bottom);
     }
     if (L >= r.left - 1 && T >= r.top - 1 && R <= r.right + 1 && B <= r.bottom + 1) return null;
-    L = Math.max(L - 2, r.left - 600); T = Math.max(T - 2, r.top - 600);
-    R = Math.min(R + 2, r.right + 600); B = Math.min(B + 2, r.bottom + 600);
-    return { left: L, top: T, right: R, bottom: B, width: R - L, height: B - T };
+    L = Math.max(L - 2, r.left - 600);
+    T = Math.max(T - 2, r.top - 600);
+    R = Math.min(R + 2, r.right + 600);
+    B = Math.min(B + 2, r.bottom + 600);
+    return new DOMRect(L, T, R - L, B - T);
   }
-  function svgMarkup(svg, view, unionRect) {
+  function serializeSvgElement(svg, view, unionRect) {
     const clone = svg.cloneNode(true);
-    clone.setAttribute("xmlns", SVG_NS); clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
+    clone.setAttribute("xmlns", SVG_NS);
+    clone.setAttribute("xmlns:xlink", "http://www.w3.org/1999/xlink");
     const r = svg.getBoundingClientRect();
     let vb = [0, 0, Math.max(1, r.width), Math.max(1, r.height)];
     const rawVb = clone.getAttribute("viewBox");
@@ -1015,1972 +1717,1302 @@
       const parts = rawVb.trim().split(/[\s,]+/).map(Number);
       if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) vb = parts;
     } else {
-      try { const b = svg.getBBox(); if (b.width > 0 && b.height > 0) vb = [b.x, b.y, b.width, b.height]; } catch (_) {}
+      try {
+        const b = svg.getBBox();
+        if (b.width > 0 && b.height > 0) vb = [b.x, b.y, b.width, b.height];
+      } catch {
+      }
       clone.setAttribute("viewBox", `${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}`);
     }
     if (unionRect && r.width > 0 && r.height > 0) {
-      const sx = vb[2] / r.width, sy = vb[3] / r.height;
-      const nVbX = r2(vb[0] + (unionRect.left - r.left) * sx);
-      const nVbY = r2(vb[1] + (unionRect.top - r.top) * sy);
-      const nVbW = r2(unionRect.width * sx);
-      const nVbH = r2(unionRect.height * sy);
-      clone.setAttribute("viewBox", `${nVbX} ${nVbY} ${nVbW} ${nVbH}`);
-      clone.setAttribute("width", r2(unionRect.width));
-      clone.setAttribute("height", r2(unionRect.height));
+      const sx = vb[2] / r.width;
+      const sy = vb[3] / r.height;
+      clone.setAttribute(
+        "viewBox",
+        `${r2(vb[0] + (unionRect.left - r.left) * sx)} ${r2(vb[1] + (unionRect.top - r.top) * sy)} ${r2(unionRect.width * sx)} ${r2(unionRect.height * sy)}`
+      );
+      clone.setAttribute("width", String(r2(unionRect.width)));
+      clone.setAttribute("height", String(r2(unionRect.height)));
     } else {
-      if (!clone.getAttribute("width") || /%/.test(clone.getAttribute("width"))) clone.setAttribute("width", r2(r.width));
-      if (!clone.getAttribute("height") || /%/.test(clone.getAttribute("height"))) clone.setAttribute("height", r2(r.height));
+      if (!clone.getAttribute("width") || /%/.test(clone.getAttribute("width") || "")) clone.setAttribute("width", String(r2(r.width)));
+      if (!clone.getAttribute("height") || /%/.test(clone.getAttribute("height") || "")) clone.setAttribute("height", String(r2(r.height)));
     }
-    const src = [svg, ...svg.querySelectorAll("*")], dst = [clone, ...clone.querySelectorAll("*")];
-    const paint = ["fill","stroke","strokeWidth","strokeLinecap","strokeLinejoin","strokeDasharray","strokeDashoffset","strokeMiterlimit","fillOpacity","strokeOpacity","fillRule","clipRule","opacity","fontFamily","fontSize","fontWeight","fontStyle","letterSpacing","textAnchor","dominantBaseline"];
-    const rootCs = view.getComputedStyle(svg);
-    const rootColor = normColor(rootCs.color) || rootCs.color || "#000000";
-    for (let i = 0; i < src.length; i++) {
-      const s = src[i], d = dst[i]; if (!d) continue;
-      const cs = view.getComputedStyle(s), name = s.tagName;
-      if (name === "stop") { d.setAttribute("stop-color", normColor(cs.stopColor) || cs.stopColor); d.setAttribute("stop-opacity", cs.stopOpacity); continue; }
-      if (i === 0) { d.style.setProperty("color", rootColor); d.setAttribute("color", rootColor); continue; }
-      if (SVG_SHAPES.has(name)) {
-        for (const p of paint) {
-          let v = cs[p];
-          if (v === "currentcolor" || v === "currentColor") v = normColor(cs.color) || rootColor;
-          else if ((p === "fill" || p === "stroke") && v && v !== "none" && !/^url\(/.test(v)) v = normColor(v) || v;
-          if (v && v !== "normal") d.style.setProperty(kebab(p), v);
-        }
-      } else if (cs.opacity !== "1") d.style.setProperty("opacity", cs.opacity);
-      if (cs.display === "none") d.style.setProperty("display", "none");
-      for (const a of [...d.attributes]) if (/^on/i.test(a.name)) d.removeAttribute(a.name);
-    }
-    clone.querySelectorAll("script").forEach(n => n.remove());
-    /* pull in referenced defs/symbols that live outside this <svg> & resolve currentColor */
-    let defs = null;
-    for (let round = 0; round < 3; round++) {
-      const html = new XMLSerializer().serializeToString(clone);
-      const ids = new Set(); let m; const re = /url\(\s*['"]?#([^)'"\s]+)|(?:xlink:)?href="#([^"]+)"/g;
-      while ((m = re.exec(html))) ids.add(m[1] || m[2]);
-      let added = false;
-      for (const id of ids) {
-        let have = false; try { have = !!clone.querySelector(`[id="${CSS.escape(id)}"]`); } catch (_) {}
-        if (have) continue;
-        const ref = svg.ownerDocument.getElementById(id); if (!ref) continue;
-        if (!defs) { defs = document.createElementNS(SVG_NS, "defs"); clone.insertBefore(defs, clone.firstChild); }
-        const rc = ref.cloneNode(true);
-        rc.querySelectorAll("*").forEach(k => {
-          const fl = k.getAttribute("fill"), st = k.getAttribute("stroke");
-          if (fl === "currentColor") k.setAttribute("fill", rootColor);
-          if (st === "currentColor") k.setAttribute("stroke", rootColor);
-        });
-        defs.appendChild(rc); added = true;
-      }
-      if (!added) break;
-    }
-    /* inline <use href="#..."> referencing <symbol> or <g> directly so Figma SVG importer never drops icons */
-    for (let pass = 0; pass < 2; pass++) {
-      const uses = [...clone.querySelectorAll("use")];
-      if (!uses.length) break;
-      let expanded = false;
-      for (const u of uses) {
-        const href = u.getAttribute("href") || u.getAttribute("xlink:href") || "";
-        if (!href.startsWith("#")) continue;
-        const tid = href.slice(1);
-        let sym = null;
-        try { sym = clone.querySelector(`[id="${CSS.escape(tid)}"]`); } catch (_) {}
-        if (!sym) sym = svg.ownerDocument.getElementById(tid);
-        if (!sym) continue;
-        const g = document.createElementNS(SVG_NS, "g");
-        for (const a of [...u.attributes]) {
-          if (a.name !== "href" && a.name !== "xlink:href" && a.name !== "width" && a.name !== "height" && a.name !== "x" && a.name !== "y") {
-            g.setAttribute(a.name, a.value);
-          }
-        }
-        const ux = num(u.getAttribute("x")), uy = num(u.getAttribute("y"));
-        const uw = num(u.getAttribute("width")), uh = num(u.getAttribute("height"));
-        const vb = (sym.getAttribute && sym.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
-        const trParts = [];
-        if (ux || uy) trParts.push(`translate(${ux}, ${uy})`);
-        if (vb.length === 4 && vb[2] > 0 && vb[3] > 0 && uw > 0 && uh > 0) {
-          trParts.push(`scale(${r2(uw / vb[2])}, ${r2(uh / vb[3])})`);
-          if (vb[0] || vb[1]) trParts.push(`translate(${-vb[0]}, ${-vb[1]})`);
-        }
-        const origTr = u.getAttribute("transform");
-        if (origTr) trParts.unshift(origTr);
-        if (trParts.length) g.setAttribute("transform", trParts.join(" "));
-        for (const kid of [...sym.childNodes]) {
-          if (kid.nodeType === 1) {
-            const c = kid.cloneNode(true);
-            if (c.getAttribute("fill") === "currentColor") c.setAttribute("fill", rootColor);
-            if (c.getAttribute("stroke") === "currentColor") c.setAttribute("stroke", rootColor);
-            g.appendChild(c);
-          }
-        }
-        if (u.parentNode) { u.parentNode.replaceChild(g, u); expanded = true; }
-      }
-      if (!expanded) break;
-    }
+    const rootColor = normColor(view.getComputedStyle(svg).color) || "#000000";
+    clone.querySelectorAll("script").forEach((n) => n.remove());
+    clone.querySelectorAll("*").forEach((k) => {
+      if (k.getAttribute("fill") === "currentColor") k.setAttribute("fill", rootColor);
+      if (k.getAttribute("stroke") === "currentColor") k.setAttribute("stroke", rootColor);
+      for (const a of Array.from(k.attributes)) if (/^on/i.test(a.name)) k.removeAttribute(a.name);
+    });
     return new XMLSerializer().serializeToString(clone);
   }
-
-  const stackSort = nodes => nodes.map((n, i) => ({ n, i })).sort((a, b) => {
-    const za = a.n.style && a.n.style.zIndex != null ? a.n.style.zIndex : 0;
-    const zb = b.n.style && b.n.style.zIndex != null ? b.n.style.zIndex : 0;
-    return za - zb || a.i - b.i;
-  }).map(x => x.n);
-
-  function childNodesOf(el) {
-    if (el.tagName === "SLOT" && el.assignedNodes) { const a = el.assignedNodes({ flatten: true }); if (a.length) return a; }
-    if (el.shadowRoot) return [...el.shadowRoot.childNodes];
-    return [...el.childNodes];
-  }
-  function kidsOf(el, cs, r, org, depth, ctx, view) {
-    const out = [];
-    const mk = markerNode(el, cs, r, org, ctx, view); if (mk) out.push(mk);
-    const b = pseudoNode(el, "::before", cs, r, org, ctx, view); if (b) out.push(b);
-    for (const n of childNodesOf(el)) {
-      if (ctx.seen >= ctx.max) break;
-      if (n.nodeType === 3) { const ts = textNode(n, el, cs, org, ctx, view); if (ts) out.push(...ts); }
-      else if (n.nodeType === 1) out.push(...build(n, org, depth + 1, ctx));
-    }
-    const a = pseudoNode(el, "::after", cs, r, org, ctx, view); if (a) out.push(a);
-    return out;
-  }
-
-  /* the main element builder: returns 0..n nodes (display:contents / invisible wrappers are flattened) */
-  function build(el, org, depth, ctx) {
-    if (!el || el.nodeType !== 1) return [];
-    const tU = el.tagName.toUpperCase();
-    if (SKIP.has(tU) || el.id === "cs-host") return [];
-    if (ctx.seen >= ctx.max || depth > MAX_DEPTH) return [];
-    const view = el.ownerDocument.defaultView || window;
-    const cs = view.getComputedStyle(el);
-    if (cs.display === "none") return [];
-    if (cs.display === "contents" || tU === "PICTURE") return kidsOf(el, cs, null, org, depth, ctx, view);
-    const tag = el.tagName.toLowerCase();
-    const isSvgRoot = el.namespaceURI === SVG_NS && tag === "svg";
-    if (el.namespaceURI === SVG_NS && !isSvgRoot) return [];
-    if (parseFloat(cs.opacity) <= 0.005 || cs.maxHeight === "0px" || cs.maxWidth === "0px") return [];
-    // Skip visually hidden screen-reader accessibility traps (Framer badge copy, Tailwind .sr-only)
-    if (cs.clip && /^rect\(\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*,\s*0(?:px)?\s*\)/i.test(cs.clip)) return [];
-    if (cs.clipPath && /^inset\(\s*(?:50|100)%/i.test(cs.clipPath)) return [];
-    const r = el.getBoundingClientRect();
-    const isSvgOv = isSvgRoot ? svgOverflowUnion(el, cs, r) : null;
-    const visRect = isSvgOv || r;
-    if (ctx.viewBounds && (visRect.bottom < -40 || visRect.top > ctx.viewBounds.h + 40 || visRect.right < -40 || visRect.left > ctx.viewBounds.w + 40)) {
-      if (el !== document.body && el !== document.documentElement) return [];
-    }
-    const clips = /hidden|clip/.test(cs.overflowX) || /hidden|clip/.test(cs.overflowY);
-    if ((visRect.width <= 1.5 && visRect.height <= 1.5 && clips) || (el.classList && el.classList.contains("sr-only"))) return [];
-    const hidden = cs.visibility !== "visible", tiny = visRect.width < 0.5 && visRect.height < 0.5;
-    if (hidden || tiny) { if (isSvgRoot || REPLACED.has(tag)) return []; return kidsOf(el, cs, null, org, depth, ctx, view); }
-
-    const sx = view.scrollX, sy = view.scrollY;
-    const abs = { x: visRect.left + sx, y: visRect.top + sy };
-    let bx = abs.x, by = abs.y, bw = visRect.width, bh = visRect.height, transform = null, elScale = ctx._curScale || 1;
-    const parentRot = ctx._rotParent;
-    const m = parseMatrix(cs.transform);
-    let ownRot = 0;
-    if (m) {
-      ownRot = Math.atan2(m.b, m.a) * 180 / Math.PI;
-      const msx = Math.hypot(m.a, m.b), msy = Math.hypot(m.c, m.d);
-      if (Math.abs(msx - 1) > 0.02 && Math.abs(ownRot) < 0.5) elScale = msx;
-      if (Math.abs(ownRot) >= 0.5) {
-        transform = { matrix: cs.transform, rotation: r2(ownRot), scaleX: r2(msx), scaleY: r2(msy), translateX: P(m.e), translateY: P(m.f) };
-        if (typeof el.offsetWidth === "number" && el.offsetWidth > 0 && !isSvgOv) {
-          bw = el.offsetWidth * elScale; bh = el.offsetHeight * elScale;
-          bx = abs.x + r.width / 2 - bw / 2; by = abs.y + r.height / 2 - bh / 2;
-        }
-      }
-    } else if (!parentRot && typeof el.offsetWidth === "number" && el.offsetWidth > 4 && r.width > 4 && Math.abs(r.width / el.offsetWidth - 1) > 0.03) {
-      elScale = r.width / el.offsetWidth;
-    }
-    // Inverse-rotate child center & recover unrotated offsetWidth/Height when inside a rotated card!
-    let nextRotParent = parentRot;
-    if (parentRot && Math.abs(parentRot.deg) >= 0.5 && cs.position !== "fixed") {
-      if (typeof el.offsetWidth === "number" && el.offsetWidth > 0 && typeof el.offsetHeight === "number" && el.offsetHeight > 0 && !isSvgOv) {
-        bw = el.offsetWidth * parentRot.scale;
-        bh = el.offsetHeight * parentRot.scale;
-      }
-      const ccx = abs.x + visRect.width / 2, ccy = abs.y + visRect.height / 2;
-      const vx = ccx - parentRot.cx, vy = ccy - parentRot.cy;
-      const prRad = (parentRot.deg * Math.PI) / 180;
-      const cos = Math.cos(prRad), sin = Math.sin(prRad);
-      const localCx = parentRot.uw / 2 + (vx * cos + vy * sin);
-      const localCy = parentRot.uh / 2 + (-vx * sin + vy * cos);
-      bx = parentRot.bx + localCx - bw / 2;
-      by = parentRot.by + localCy - bh / 2;
-      if (Math.abs(ownRot) >= 0.5) {
-        nextRotParent = { deg: parentRot.deg + ownRot, scale: elScale, cx: ccx, cy: ccy, uw: bw, uh: bh, bx, by };
-      }
-    } else if (Math.abs(ownRot) >= 0.5) {
-      nextRotParent = { deg: ownRot, scale: elScale, cx: bx + bw / 2, cy: by + bh / 2, uw: bw, uh: bh, bx, by };
-    }
-    let type = "container";
-    if (isSvgRoot) type = "svg"; else if (tag === "img") type = "image"; else if (tag === "video") type = "video";
-    else if (tag === "canvas") type = "canvas"; else if (tag === "iframe") type = "iframe";
-    else if (tag === "input" || tag === "textarea" || tag === "select") type = "input";
-    const attrs = {};
-    for (const a of ["href", "role", "type", "placeholder", "target", "title"]) { const v = el.getAttribute(a); if (v) attrs[a] = v.slice(0, 300); }
-    ctx._curEl = el;
-    const prevScale = ctx._curScale || 1;
-    ctx._curScale = elScale;
-    const nodeStyle = styleOf(cs, ctx, bw, bh, elScale);
-    ctx._curEl = null;
-    // Fixed overlays inside deep clipped ancestors get hoisted relative to root so they are never invisible!
-    const isHoistedFixed = cs.position === "fixed" && depth > 1 && ctx.fixedOut && el !== document.body;
-    const targetOrg = isHoistedFixed ? (ctx.rootOrg || { x: 0, y: 0 }) : org;
-    const node = {
-      id: "", type, tag, idAttribute: el.id || "", className: (el.getAttribute("class") || "").slice(0, 200),
-      name: el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.getAttribute("data-testid") || el.id || tag,
-      bounds: { x: P(bx - targetOrg.x), y: P(by - targetOrg.y), width: P(bw), height: P(bh) },
-      text: "", asset: null, style: nodeStyle, transform, children: []
+  function buildFigmaCaptureTree(stab, opts) {
+    const S = stab.dpr || 1;
+    const P = (v) => r2(v * S);
+    const assetUrls = /* @__PURE__ */ new Set();
+    const fontKeys = /* @__PURE__ */ new Set();
+    const fixedOverlays = [];
+    const nodeRectChecks = [];
+    const warnings = [];
+    let closedShadowRoots = 0;
+    let crossOriginIframes = 0;
+    let seen = 0;
+    const MAX_NODES = 6e4;
+    const MAX_DEPTH = 150;
+    const bside = (cs, side) => {
+      const w = num(cs[`border${side}Width`]);
+      const st = cs[`border${side}Style`];
+      return w > 0 && st !== "none" && st !== "hidden" ? { width: P(w), style: st, color: normColor(cs[`border${side}Color`]) } : null;
     };
-    if (Object.keys(attrs).length) node.attrs = attrs;
-    if (ctx.liveEls) ctx.liveEls.add(el);
-    ctx.seen++;
-    if (ctx.ancSet.has(el)) ctx.ancNodes.add(node);
-    if (ctx.watch.size) {
-      if (ctx.watch.has(el)) { ctx.nodeOf.set(el, node); ctx.ipC.set(el, contentPoint(ctx.watch.get(el).en, r)); }
-      const pw = el.parentElement && ctx.watch.get(el.parentElement);
-      if (pw) { const pt = contentPoint(pw.en, r); ctx.meta.set(node, { key: textKey(el), cx: pt.x, cy: pt.y }); }
-    }
-    const childOrg = { x: bx, y: by };
-    const prevRotParent = ctx._rotParent;
-    ctx._rotParent = isHoistedFixed ? null : nextRotParent;
-
-    const finishNode = () => {
-      ctx._curScale = prevScale;
-      ctx._rotParent = prevRotParent;
-      if (isHoistedFixed) { ctx.fixedOut.push(node); return []; }
-      return [node];
+    const styleOf = (cs, bw, bh, vScale = 1) => {
+      const VS = (v) => P(num(v) * vScale);
+      const fam = cs.fontFamily || "Inter";
+      const z = cs.zIndex === "auto" ? null : parseInt(cs.zIndex, 10);
+      const borders = { top: bside(cs, "Top"), right: bside(cs, "Right"), bottom: bside(cs, "Bottom"), left: bside(cs, "Left") };
+      const bmax = Math.max(0, ...Object.values(borders).map((b) => b ? b.width : 0));
+      const ow = num(cs.outlineWidth);
+      const bgClip = cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text" ? "text" : cs.backgroundClip;
+      const radii = ["TopLeft", "TopRight", "BottomRight", "BottomLeft"].map(
+        (c) => P(resolveRadiusPx(cs[`border${c}Radius`], bw, bh))
+      );
+      return {
+        display: cs.display,
+        position: cs.position,
+        zIndex: Number.isFinite(z) ? z : null,
+        flexDirection: cs.flexDirection,
+        flexWrap: cs.flexWrap,
+        justifyContent: cs.justifyContent,
+        alignItems: cs.alignItems,
+        alignContent: cs.alignContent,
+        gap: VS(cs.gap),
+        rowGap: VS(cs.rowGap),
+        columnGap: VS(cs.columnGap),
+        padding: [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(VS),
+        backgroundColor: normColor(cs.backgroundColor),
+        backgroundLayers: bgClip === "text" ? [] : bgLayersOf(cs, assetUrls),
+        backgroundClip: bgClip,
+        color: normColor(cs.color),
+        fontFamily: fam.split(",")[0].replace(/["']/g, "").trim(),
+        fontFamilyStack: fam,
+        fontSize: VS(cs.fontSize),
+        fontWeight: cs.fontWeight,
+        fontStyle: cs.fontStyle,
+        lineHeight: cs.lineHeight === "normal" ? P(num(cs.fontSize) * 1.25 * vScale) : VS(cs.lineHeight),
+        textAlign: cs.textAlign,
+        letterSpacing: cs.letterSpacing === "normal" ? 0 : P(num(cs.letterSpacing)),
+        borders,
+        borderColor: normColor(cs.borderTopColor),
+        borderWidth: bmax,
+        radii,
+        borderRadius: radii[0],
+        boxShadow: cs.boxShadow === "none" ? null : normColorsInCss(cs.boxShadow),
+        filter: cs.filter === "none" ? null : cs.filter,
+        backdropFilter: (cs.backdropFilter || cs.webkitBackdropFilter || "none") === "none" ? null : cs.backdropFilter || cs.webkitBackdropFilter || null,
+        mixBlendMode: cs.mixBlendMode === "normal" ? null : cs.mixBlendMode,
+        clipPath: cs.clipPath === "none" ? null : cs.clipPath,
+        maskImage: (cs.maskImage || cs.webkitMaskImage || "none") === "none" ? null : cs.maskImage || cs.webkitMaskImage,
+        overflowX: cs.overflowX,
+        overflowY: cs.overflowY,
+        clip: /hidden|clip|auto|scroll|overlay/.test(cs.overflowX) || /hidden|clip|auto|scroll|overlay/.test(cs.overflowY),
+        objectFit: cs.objectFit,
+        objectPosition: cs.objectPosition,
+        outline: ow > 0 && cs.outlineStyle !== "none" ? { width: P(ow), style: cs.outlineStyle, color: normColor(cs.outlineColor), offset: P(num(cs.outlineOffset)) } : null,
+        opacity: Number(cs.opacity)
+      };
     };
-    // Mask-image icons/shapes (prevents solid black squares on Framer arrows & masked logos!)
-    if (!isSvgRoot && nodeStyle.maskImage && !el.childElementCount && !tidy(el.textContent)) {
-      const mMatch = nodeStyle.maskImage.match(/url\(\s*(['"]?)(.*?)\1\s*\)/);
-      if (mMatch && mMatch[2] && nodeStyle.backgroundColor) {
-        ctx.maskJobs.push({ node, url: mMatch[2], color: nodeStyle.backgroundColor, w: bw, h: bh });
-      }
-      nodeStyle.backgroundColor = null;
-    }
-    if (isSvgRoot) {
-      let markup = null; try { markup = svgMarkup(el, view, isSvgOv); } catch (_) {}
-      node.asset = { kind: "svg", markup };
-      return finishNode();
-    }
-    if (tag === "img") {
-      const src = el.currentSrc || el.src || "";
-      node.asset = { kind: "image", url: src || null, alt: el.alt || "", naturalWidth: el.naturalWidth || 0, naturalHeight: el.naturalHeight || 0 };
-      if (src && !/^data:/.test(src)) ctx.urls.add(src);
-      return finishNode();
-    }
-    if (tag === "canvas") {
-      let url = ctx.canvasShots && ctx.canvasShots.get(el);
-      if (!url) { try { url = el.toDataURL("image/png"); } catch (_) {} }
-      node.asset = { kind: "image", url: url || null, alt: url ? "" : "canvas (tainted)", naturalWidth: el.width, naturalHeight: el.height };
-      return finishNode();
-    }
-    if (tag === "video") {
-      let url = null;
-      try {
-        if (el.videoWidth && el.readyState >= 2) {
-          const c = document.createElement("canvas"), k = Math.min(1, 1280 / el.videoWidth);
-          c.width = Math.round(el.videoWidth * k); c.height = Math.round(el.videoHeight * k);
-          c.getContext("2d").drawImage(el, 0, 0, c.width, c.height); url = c.toDataURL("image/jpeg", 0.85);
-        }
-      } catch (_) {}
-      if (!url && el.poster) { url = el.poster; ctx.urls.add(url); }
-      node.asset = { kind: "image", url, alt: "video", naturalWidth: el.videoWidth || 0, naturalHeight: el.videoHeight || 0 };
-      return finishNode();
-    }
-    if (tag === "iframe") {
-      let doc = null; try { doc = el.contentDocument; } catch (_) {}
-      if (doc && doc.body) {
-        const dv = doc.defaultView;
-        const bgc = normColor(dv.getComputedStyle(doc.body).backgroundColor) || normColor(dv.getComputedStyle(doc.documentElement).backgroundColor);
-        if (bgc && !node.style.backgroundColor) node.style.backgroundColor = bgc;
-        node.style.clip = true;
-        node.children = build(doc.body, { x: 0, y: 0 }, depth + 1, ctx);
-      } else { node.name = "iframe: " + (el.src || el.getAttribute("src") || "(cross-origin)"); node.crossOrigin = true; }
-      return finishNode();
-    }
-    if (type === "input") {
-      const it = (el.type || "").toLowerCase();
-      if (it === "checkbox" || it === "radio") node.control = { kind: it, checked: !!el.checked, accent: normColor(cs.accentColor) };
-      else if (it === "range") node.control = { kind: it, value: el.value, min: el.min, max: el.max };
-      node.children = controlChildren(el, tag, cs, r, childOrg, ctx, view);
-      return finishNode();
-    }
-    if (tag === "object" || tag === "embed") return finishNode();
-
-    node.children = stackSort(kidsOf(el, cs, r, childOrg, depth, ctx, view));
-    return finishNode();
-  }
-
-  /* ───────────────────────── capture (final pass) ───────────────────────── */
-  function fit(node, ctx, isRoot) {
-    let mr = 0, mb = 0;
-    for (const c of node.children) { fit(c, ctx, false); mr = Math.max(mr, c.bounds.x + c.bounds.width); mb = Math.max(mb, c.bounds.y + c.bounds.height); }
-    if (isRoot || ctx.ancNodes.has(node)) { node.bounds.width = Math.max(node.bounds.width, r2(mr)); node.bounds.height = Math.max(node.bounds.height, r2(mb)); }
-  }
-  function finalize(root) {
-    let i = 0; const st = { elements: 0, text: 0, images: 0, svg: 0 };
-    (function walk(n) {
-      n.id = n === root ? "document-root" : `node-${++i}`;
-      st.elements++;
-      if (n.type === "text") st.text++;
-      if (n.type === "image" || n.type === "video" || n.type === "canvas") st.images++;
-      if (n.type === "svg") st.svg++;
-      if (n.style && n.style.backgroundLayers) for (const L of n.style.backgroundLayers) if (L.kind === "image") st.images++;
-      n.children.forEach(walk);
-    })(root);
-    return st;
-  }
-
-  async function makeCapture(entries, harvests, restoreFns) {
-    const ctx = newCtx(MAX_NODES);
-    for (const h of harvests) if (h.ip && h.ip.isConnected) ctx.watch.set(h.ip, h);
-    ctx.ancSet.add(document.body); ctx.ancSet.add(document.documentElement);
-    for (const en of entries) goto(en, 0, 0);
-    const viewOnly = !($("autoscroll") ? $("autoscroll").checked : captureMode !== "viewport");
-    if (!viewOnly) {
-      for (const en of entries) goto(en, 0, 0);
-      const undo = expandScrollers(entries, ctx.ancSet, ctx.origClip); restoreFns.push(undo);
-    }
-    hideHost(true);
-    await settle(viewOnly ? 80 : 260, viewOnly ? 300 : 1000);
-    // Keep scroll-triggered sections & elements visible + unblurred if an animation library faded/blurred them out on scroll up
-    for (const el of document.querySelectorAll("section,article,div,header,footer,main,aside,nav,a,button,h1,h2,h3,h4,p,span,li,img,svg,circle,path,polyline,rect")) {
-      if (isFullscreenOverlay(el)) continue;
-      const cs = getComputedStyle(el);
-      const needsOpacity = revealedEls.has(el) && parseFloat(cs.opacity) < 0.05;
-      const needsUnblur = unblurredEls.has(el) && cs.filter && /blur/i.test(cs.filter);
-      if (needsOpacity || needsUnblur) {
-        const prev = el.getAttribute("style");
-        if (needsOpacity) el.style.setProperty("opacity", String(Math.min(1, Math.max(0.95, peakOpacity.get(el) || 1))), "important");
-        if (needsUnblur) el.style.setProperty("filter", "none", "important");
-        restoreFns.push(() => { if (prev === null) el.removeAttribute("style"); else el.setAttribute("style", prev); });
-      }
-    }
-    await waitAssets();
-    // Nudge cursor-reactive & WebGL/2D canvases cleanly inside RAF before buffer swaps clear
-    const canvases = [...document.querySelectorAll("canvas")];
-    if (canvases.length) {
-      for (const cv of canvases) {
-        const cr = cv.getBoundingClientRect();
-        if (cr.width > 4 && cr.height > 4) {
-          const cx = cr.left + cr.width * 0.55, cy = cr.top + cr.height * 0.45;
-          try {
-            window.dispatchEvent(new PointerEvent("pointermove", { clientX: cx, clientY: cy, bubbles: true }));
-            cv.dispatchEvent(new MouseEvent("mousemove", { clientX: cx, clientY: cy, bubbles: true }));
-          } catch (_) {}
-        }
-      }
-      await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => {
-        for (const cv of canvases) {
-          try {
-            const shot = cv.toDataURL("image/png");
-            if (shot && shot.length > 100) ctx.canvasShots.set(cv, shot);
-          } catch (_) {}
-        }
-        res();
-      })));
-    } else {
-      await new Promise(res => requestAnimationFrame(res));
-    }
-    const body = document.body, html = document.documentElement;
-    const baseViewX = viewOnly ? window.scrollX : 0;
-    const baseViewY = viewOnly ? window.scrollY : 0;
-    ctx.rootOrg = { x: baseViewX, y: baseViewY };
-    ctx.fixedOut = [];
-    ctx.viewBounds = viewOnly ? { w: innerWidth, h: innerHeight } : null;
-    const bn = build(body, { x: baseViewX, y: baseViewY }, 1, ctx);
-    if (ctx.fixedOut.length) bn.push(...stackSort(ctx.fixedOut));
-    // Resolve CSS mask-image icons as crisp tinted PNG assets
-    if (ctx.maskJobs.length) {
-      const allowProxy = !!($("gmproxy") && $("gmproxy").checked);
-      await Promise.all(ctx.maskJobs.map(async j => {
-        try {
-          const blob = /^data:/i.test(j.url) ? await (await fetch(j.url)).blob() : await fetchBlob(j.url, allowProxy);
-          const bmp = await createImageBitmap(blob);
-          const dpi = Math.max(2, S || 1);
-          const cw = Math.max(4, Math.ceil((j.w / S) * dpi)), ch = Math.max(4, Math.ceil((j.h / S) * dpi));
-          const c = document.createElement("canvas"); c.width = cw; c.height = ch;
-          const cx = c.getContext("2d");
-          if (cx) {
-            cx.drawImage(bmp, 0, 0, cw, ch);
-            cx.globalCompositeOperation = "source-in";
-            cx.fillStyle = j.color;
-            cx.fillRect(0, 0, cw, ch);
-            j.node.type = "image";
-            j.node.asset = { kind: "image", url: c.toDataURL("image/png"), alt: "masked icon", naturalWidth: cw, naturalHeight: ch };
-            j.node.style.objectFit = "contain";
-          }
-          bmp.close();
-        } catch (_) {}
-      }));
-    }
-    const bcs = getComputedStyle(body), hcs = getComputedStyle(html);
-    const docW = Math.max(html.clientWidth || innerWidth, innerWidth);
-    const docH = viewOnly ? innerHeight : Math.max(html.scrollHeight, body.scrollHeight, html.offsetHeight, body.offsetHeight);
-    const dark = /dark/.test(hcs.colorScheme || "") && !/light/.test(hcs.colorScheme || "");
-    const root = {
-      id: "document-root", type: "container", tag: "html", idAttribute: "", className: "", name: document.title || "Website page",
-      bounds: { x: 0, y: 0, width: P(docW), height: P(docH) }, text: "", asset: null,
-      style: { display: "block", position: "static", backgroundColor: normColor(bcs.backgroundColor) || normColor(hcs.backgroundColor) || (dark ? "rgb(18, 18, 18)" : "rgb(255, 255, 255)"), backgroundLayers: [], opacity: 1, clip: true },
-      children: bn
+    const textStyleOf = (cs) => {
+      const fam = cs.fontFamily || "Inter";
+      const tdl = cs.textDecorationLine;
+      const isClipText = cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text";
+      const fsPx = num(cs.fontSize);
+      return {
+        fontFamily: fam.split(",")[0].replace(/["']/g, "").trim(),
+        fontFamilyStack: fam,
+        fontSize: P(fsPx),
+        fontWeight: cs.fontWeight,
+        fontStyle: cs.fontStyle,
+        lineHeight: cs.lineHeight === "normal" ? P(fsPx * 1.25) : P(num(cs.lineHeight)),
+        letterSpacing: cs.letterSpacing === "normal" ? 0 : P(num(cs.letterSpacing)),
+        wordSpacing: cs.wordSpacing === "normal" ? 0 : P(num(cs.wordSpacing)),
+        textAlign: cs.textAlign,
+        textTransform: cs.textTransform,
+        verticalAlign: "top",
+        color: normColor(cs.color),
+        fill: normColor(cs.webkitTextFillColor),
+        backgroundClip: isClipText ? "text" : cs.backgroundClip,
+        backgroundLayers: isClipText ? bgLayersOf(cs, assetUrls) : [],
+        textDecoration: tdl && tdl !== "none" ? { line: tdl, style: cs.textDecorationStyle, color: normColor(cs.textDecorationColor) || normColor(cs.color) } : null,
+        textShadow: cs.textShadow === "none" ? null : normColorsInCss(cs.textShadow),
+        whiteSpace: cs.whiteSpace,
+        textOverflow: cs.textOverflow
+      };
     };
-    /* merge ONLY rows that were genuinely unmounted from the DOM by virtualization */
-    let recovered = 0;
-    for (const [ip, h] of ctx.watch) {
-      const ipNode = ctx.nodeOf.get(ip), ipC = ctx.ipC.get(ip); if (!ipNode || !ipC) continue;
-      const finals = new Map(), hv = new Map();
-      for (const c of ipNode.children) { const mt = ctx.meta.get(c); if (mt) { if (!finals.has(mt.key)) finals.set(mt.key, []); finals.get(mt.key).push(mt); } }
-      for (const it of h.items) {
-        if (it.el && (it.el.isConnected || ctx.liveEls.has(it.el))) continue;
-        if (!hv.has(it.key)) hv.set(it.key, []); hv.get(it.key).push(it);
-      }
-      let added = 0;
-      for (const [key, list] of hv) {
-        const used = new Set();
-        for (const f of finals.get(key) || []) {
-          let best = -1, bd = Infinity;
-          list.forEach((it, i) => { if (used.has(i)) return; const d = Math.abs(it.cy - f.cy); if (d < bd) { bd = d; best = i; } });
-          if (best >= 0) used.add(best);
-        }
-        list.forEach((it, i) => {
-          if (used.has(i)) return;
-          it.node.bounds.x = P(it.cx - ipC.x); it.node.bounds.y = P(it.cy - ipC.y);
-          ipNode.children.push(it.node); added++;
-        });
-      }
-      if (added) { ipNode.children.sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x); recovered += added; }
-    }
-    fit(root, ctx, true);
-    root.bounds.width = P(docW);
-    root.bounds.height = viewOnly ? P(docH) : Math.max(root.bounds.height, P(docH));
-    const stats = finalize(root);
-    return { root, ctx, stats, recovered };
-  }
-
-  /* ───────────────────────── image embedding ───────────────────────── */
-  const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", svg: "image/svg+xml", avif: "image/avif", ico: "image/x-icon", bmp: "image/bmp" };
-  const blobToDataUri = b => new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(f.result); f.onerror = () => rej(f.error); f.readAsDataURL(b); });
-  const gmBlob = url => new Promise((res, rej) => {
-    if (typeof GM_xmlhttpRequest !== "function") return rej(new Error("no GM"));
-    GM_xmlhttpRequest({ method: "GET", url, responseType: "blob", timeout: IMG_TIMEOUT, headers: { Accept: "image/*,*/*;q=0.8", Referer: location.href },
-      onload: r => (r.status >= 200 && r.status < 300 && r.response) ? res(r.response) : rej(new Error("HTTP " + r.status)),
-      onerror: () => rej(new Error("network")), ontimeout: () => rej(new Error("timeout")) });
-  });
-  async function fetchBlob(url, allowGmProxy) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), IMG_TIMEOUT);
-    try {
-      const r = await fetch(url, { mode: "cors", credentials: "omit", signal: ctl.signal });
-      if (r.ok) return await r.blob();
-      throw new Error("HTTP " + r.status);
-    } catch (corsErr) {
-      if (allowGmProxy) return await gmBlob(url);
-      throw corsErr;
-    } finally {
-      clearTimeout(t);
-    }
-  }
-  async function transcodeToFigmaDataUri(blob, mime) {
-    if (!/image\/(webp|avif|bmp|x-icon|vnd\.microsoft\.icon)/i.test(mime)) return null;
-    try {
-      const bmp = await createImageBitmap(blob);
-      const w = Math.max(1, Math.min(2048, bmp.width));
-      const h = Math.max(1, Math.min(2048, bmp.height));
-      const c = document.createElement("canvas");
-      c.width = w; c.height = h;
-      const cx = c.getContext("2d");
-      if (!cx) return null;
-      cx.drawImage(bmp, 0, 0, w, h);
-      bmp.close();
-      const pngUri = c.toDataURL("image/png");
-      if (pngUri.length > 900000) {
-        return { dataUri: c.toDataURL("image/jpeg", 0.9), mime: "image/jpeg" };
-      }
-      return { dataUri: pngUri, mime: "image/png" };
-    } catch (_) {
-      return null;
-    }
-  }
-  async function fetchAsset(url, allowGmProxy) {
-    const blob = await fetchBlob(url, allowGmProxy);
-    if (blob.size > IMG_MAX) throw new Error("too large (" + Math.round(blob.size / 1048576) + " MB)");
-    let mime = blob.type;
-    if (!/^image\//.test(mime)) { const ext = (url.split("?")[0].split("#")[0].split(".").pop() || "").toLowerCase(); mime = MIME[ext] || mime || "application/octet-stream"; }
-    const transcoded = await transcodeToFigmaDataUri(blob, mime);
-    if (transcoded) {
-      return { dataUri: transcoded.dataUri, mime: transcoded.mime, bytes: transcoded.dataUri.length };
-    }
-    let uri = await blobToDataUri(blob);
-    uri = uri.replace(/^data:[^;,]*/, "data:" + mime);
-    return { dataUri: uri, mime, bytes: blob.size };
-  }
-  async function inlineAssets(urls, allowGmProxy) {
-    const list = [...urls], out = {}; let i = 0, done = 0;
-    const worker = async () => {
-      while (i < list.length) {
-        checkCancel();
-        const u = list[i++];
-        try { out[u] = await fetchAsset(u, allowGmProxy); }
-        catch (e) {
-          // Leave HTTPS URL un-errored when proxy is disabled so Figma imports it natively without popups!
-          if (!allowGmProxy && /^https:\/\//i.test(u)) continue;
-          out[u] = { error: String((e && e.message) || e) };
-        }
-        done++; progress(80 + (done / Math.max(1, list.length)) * 18, "Embedding images", `Image ${done} of ${list.length}…`);
-      }
-    };
-    await Promise.all(Array.from({ length: POOL }, worker));
-    return out;
-  }
-
-  /* ───────────────────────── deep inspection & AI spec engine ───────────────────────── */
-  const elSelector = el => {
-    if (!el || el.nodeType !== 1) return "";
-    const tag = el.tagName.toLowerCase();
-    const id = el.id ? "#" + el.id : "";
-    const cls = typeof el.className === "string" && el.className.trim()
-      ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".")
-      : "";
-    return `${tag}${id}${cls}`.slice(0, 80);
-  };
-  const rect1x = (el, sx = window.scrollX, sy = window.scrollY) => {
-    const r = el.getBoundingClientRect();
-    return { x: r2(r.left + sx), y: r2(r.top + sy), width: r2(r.width), height: r2(r.height) };
-  };
-  const relRect1x = (el, parentEl) => {
-    const r = el.getBoundingClientRect();
-    const p = parentEl ? parentEl.getBoundingClientRect() : { left: 0, top: 0 };
-    return { x: r2(r.left - p.left), y: r2(r.top - p.top), width: r2(r.width), height: r2(r.height) };
-  };
-
-  async function waitPreloader() {
-    const deadline = performance.now() + 2400;
-    while (performance.now() < deadline) {
-      let blocking = false;
-      for (const el of document.querySelectorAll("div,section,aside")) {
-        if (el.id === "cs-host") continue;
-        const cs = getComputedStyle(el);
-        if (cs.position !== "fixed" || cs.display === "none" || parseFloat(cs.opacity) < 0.05) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85 && (parseInt(cs.zIndex, 10) || 0) >= 50 && cs.pointerEvents !== "none") {
-          blocking = true; break;
-        }
-      }
-      if (!blocking) break;
-      await sleep(120);
-    }
-  }
-
-  function inspectEnvironment() {
-    const frameworks = [];
-    try {
-      const w = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-      if (w.__NEXT_DATA__ || document.getElementById("__next")) frameworks.push("Next.js");
-      if (document.querySelector("[data-reactroot]") || Object.keys(document.body || {}).some(k => k.startsWith("__react"))) frameworks.push("React");
-      if (w.__VUE__ || document.querySelector("[data-v-app]")) frameworks.push("Vue");
-      if (document.querySelector("[class*='svelte-']")) frameworks.push("Svelte");
-      if (w.gsap || w.ScrollTrigger) frameworks.push("GSAP");
-      if (w.Lenis || document.documentElement.classList.contains("lenis")) frameworks.push("Lenis");
-      if (document.querySelector("[data-aos]")) frameworks.push("AOS");
-      if (w.THREE) frameworks.push("Three.js");
-      if (document.querySelector('link[href*="fonts.googleapis.com"]')) frameworks.push("Google Fonts");
-      if (document.querySelector("canvas")) frameworks.push("HTML5 Canvas");
-      const hasInlineSvg = document.querySelectorAll("svg").length > 0;
-      if (hasInlineSvg) frameworks.push("Inline SVG");
-    } catch (_) {}
-
-    const fontStatus = [];
-    const seenFont = new Set();
-    try {
-      if (document.fonts && document.fonts.size) {
-        for (const f of document.fonts) {
-          const fam = String(f.family || "").replace(/["']/g, "").trim();
-          const key = `${fam}|${f.weight}|${f.style}|${f.status}`;
-          if (!fam || seenFont.has(key)) continue;
-          seenFont.add(key);
-          fontStatus.push({ family: fam, weight: String(f.weight || "400"), style: String(f.style || "normal"), status: String(f.status || "unknown") });
-        }
-      }
-    } catch (_) {}
-
-    return {
-      frameworks: frameworks.length ? [...new Set(frameworks)] : ["Vanilla HTML/CSS/JS (no framework markers detected)"],
-      fonts: fontStatus
-    };
-  }
-
-  function inspectStyleSheets() {
-    const cssVariables = {};
-    const keyframes = [];
-    const pseudoRules = [];
-    const bpMap = new Map();
-    const blockedStylesheets = [];
-    let totalStylesheets = 0, accessibleStylesheets = 0;
-
-    const pickDecl = style => {
-      const props = {};
-      const wanted = ["display","position","flex-direction","flex-wrap","justify-content","align-items","grid-template-columns","grid-template-rows","gap","width","height","max-width","min-height","padding","margin","font-size","line-height","color","background","background-color","border-color","opacity","transform","filter","box-shadow","left","right","top","bottom","transition"];
-      for (const p of wanted) {
-        const v = style.getPropertyValue(p);
-        if (v) props[p] = v.trim().slice(0, 120);
-      }
-      return props;
-    };
-
-    const walkRule = (rule, mediaCond) => {
-      if (!rule) return;
-      if (rule.type === 1 && rule.style) { // CSSStyleRule
-        const sel = rule.selectorText || "";
-        if (!mediaCond && /^(:root|html|body)\b/.test(sel)) {
-          for (let i = 0; i < rule.style.length; i++) {
-            const p = rule.style[i];
-            if (p.startsWith("--") && Object.keys(cssVariables).length < 60) {
-              cssVariables[p] = rule.style.getPropertyValue(p).trim().slice(0, 120);
-            }
-          }
-        }
-        if (/:(hover|focus|focus-visible|active)\b/.test(sel) && pseudoRules.length < 180) {
-          const props = pickDecl(rule.style);
-          if (Object.keys(props).length) {
-            for (const sub of sel.split(",")) {
-              const s = sub.trim();
-              const m = s.match(/^(.*?):+(hover|focus-visible|focus|active)(.*)$/);
-              if (m) pseudoRules.push({ base: m[1].trim() || "*", pseudo: m[2], tail: m[3] || "", props });
-            }
-          }
-        }
-        if (mediaCond) {
-          if (!bpMap.has(mediaCond)) bpMap.set(mediaCond, { condition: mediaCond, ruleCount: 0, changes: [] });
-          const bp = bpMap.get(mediaCond);
-          bp.ruleCount++;
-          const props = pickDecl(rule.style);
-          if (Object.keys(props).length && bp.changes.length < 28) {
-            bp.changes.push({ selector: sel.slice(0, 80), properties: props });
-          }
-        }
-      } else if (rule.type === 7 || rule.name) { // CSSKeyframesRule
-        if (keyframes.length < 40 && rule.cssRules) {
-          const steps = [...rule.cssRules].slice(0, 6).map(kr => `${kr.keyText}: ${kr.style ? kr.style.cssText.slice(0, 100) : ""}`);
-          keyframes.push({ name: rule.name || "anonymous", summary: steps.join(" | ") });
-        }
-      } else if (rule.cssRules) {
-        const nextMedia = rule.conditionText ? (mediaCond ? `${mediaCond} and ${rule.conditionText}` : rule.conditionText) : mediaCond;
-        for (const sub of rule.cssRules) walkRule(sub, nextMedia);
-      }
-    };
-
-    for (const sheet of document.styleSheets) {
-      totalStylesheets++;
-      try {
-        const rules = sheet.cssRules;
-        accessibleStylesheets++;
-        for (const r of rules) walkRule(r, null);
-      } catch (_) {
-        blockedStylesheets.push(sheet.href || "(inline/blocked stylesheet)");
-      }
-    }
-    return {
-      totalStylesheets,
-      accessibleStylesheets,
-      blockedStylesheets: blockedStylesheets.slice(0, 10),
-      cssVariables,
-      keyframes,
-      pseudoRules,
-      breakpoints: [...bpMap.values()]
-    };
-  }
-
-  function discoverSections() {
-    const body = document.body;
-    if (!body) return [];
-    const candidates = [];
-    const seen = new Set();
-    const addEl = el => {
-      if (!el || el.nodeType !== 1 || seen.has(el) || el.id === "cs-host" || SKIP.has(el.tagName.toUpperCase())) return;
-      if (isFullscreenOverlay(el)) return;
-      const cs = getComputedStyle(el);
-      if (cs.display === "none" || cs.visibility === "hidden") return;
-      const r = el.getBoundingClientRect();
-      if (r.height < 24 || r.width < 100) return;
-      if (!hasContent(el) && !normColor(cs.backgroundColor) && cs.backgroundImage === "none") return;
-      seen.add(el);
-      candidates.push(el);
-    };
-
-    const mainEl = body.querySelector(":scope > main") || body.querySelector("main");
-    for (const child of body.children) {
-      if (child === mainEl) {
-        for (const mc of child.children) addEl(mc);
-      } else if (mainEl && child.contains(mainEl)) {
-        for (const sc of child.children) {
-          if (sc === mainEl) { for (const mc of sc.children) addEl(mc); }
-          else addEl(sc);
-        }
+    function buildTextNode(tn, el, ecs, org, view) {
+      const raw = tn.data;
+      const preserve = /pre/.test(ecs.whiteSpace);
+      if (!(preserve ? raw.replace(/\s/g, "") : raw.trim())) return [];
+      const rg = el.ownerDocument.createRange();
+      rg.selectNodeContents(tn);
+      const clientRects = rg.getClientRects();
+      if (!clientRects.length) return [];
+      const bb = rg.getBoundingClientRect();
+      if (bb.width < 0.1 && bb.height < 0.1) return [];
+      const lines = [];
+      if (raw.length > 6e3) {
+        lines.push({ text: raw, left: bb.left, right: bb.right, top: bb.top, bottom: bb.bottom, h: bb.height });
       } else {
-        addEl(child);
+        const re = /\S+\s*/g;
+        let m;
+        let cur = null;
+        while (m = re.exec(raw)) {
+          const core = m[0].replace(/\s+$/, "");
+          rg.setStart(tn, m.index);
+          rg.setEnd(tn, m.index + core.length);
+          const rects = rg.getClientRects();
+          const b = rects[0] || rg.getBoundingClientRect();
+          if (b.width < 0.01 && b.height < 0.01) continue;
+          if (cur && Math.abs(b.top - cur.top) < Math.max(2, cur.h * 0.5)) {
+            cur.text += m[0];
+            cur.right = Math.max(cur.right, b.right);
+            cur.left = Math.min(cur.left, b.left);
+            cur.top = Math.min(cur.top, b.top);
+            cur.bottom = Math.max(cur.bottom, b.bottom);
+          } else {
+            cur = { text: m[0], left: b.left, right: b.right, top: b.top, bottom: b.bottom, h: b.height };
+            lines.push(cur);
+          }
+        }
       }
+      if (!lines.length) return [];
+      const sx = view.scrollX;
+      const sy = view.scrollY;
+      const tt = ecs.textTransform;
+      const outLines = lines.map((l) => ({
+        text: applyTextTransform(preserve ? l.text.replace(/\s+$/, "") : tidy(l.text), tt),
+        bounds: { x: P(l.left + sx - org.x), y: P(l.top + sy - org.y), width: P(l.right - l.left), height: P(l.bottom - l.top) }
+      })).filter((l) => l.text);
+      if (!outLines.length) return [];
+      const st = textStyleOf(ecs);
+      fontKeys.add(`${st.fontFamily}|${st.fontWeight}|${st.fontStyle}`);
+      const L = Math.min(...lines.map((l) => l.left));
+      const T = Math.min(...lines.map((l) => l.top));
+      const R = Math.max(...lines.map((l) => l.right));
+      const B = Math.max(...lines.map((l) => l.bottom));
+      const staggered = outLines.length > 1 && (ecs.display === "inline" || outLines.some((l) => Math.abs(l.bounds.x - outLines[0].bounds.x) > 4));
+      if (staggered) {
+        return outLines.map((l) => {
+          seen++;
+          return {
+            id: "",
+            type: "text",
+            tag: "#text",
+            name: l.text.slice(0, 40),
+            bounds: l.bounds,
+            text: l.text,
+            lines: [l],
+            asset: null,
+            style: st,
+            children: []
+          };
+        });
+      }
+      seen++;
+      const full = outLines.map((l) => l.text).join(preserve ? "\n" : " ");
+      return [
+        {
+          id: "",
+          type: "text",
+          tag: "#text",
+          name: full.slice(0, 40),
+          bounds: { x: P(L + sx - org.x), y: P(T + sy - org.y), width: P(R - L), height: P(B - T) },
+          text: full,
+          lines: outLines,
+          asset: null,
+          style: st,
+          children: []
+        }
+      ];
     }
-
-    const sx = window.scrollX, sy = window.scrollY;
-    const raw = candidates.map(el => {
-      const cs = getComputedStyle(el);
-      const b = rect1x(el, sx, sy);
+    function childNodesOf(el) {
+      if (el.tagName === "SLOT" && el.assignedNodes) {
+        const a = el.assignedNodes({ flatten: true });
+        if (a.length) return a;
+      }
+      const sr = el.shadowRoot;
+      if (sr) return Array.from(sr.childNodes);
+      if (el.tagName.includes("-") && !sr) closedShadowRoots++;
+      return Array.from(el.childNodes);
+    }
+    function isPaintlessWrapper(el, cs, childrenNodes) {
       const tag = el.tagName.toLowerCase();
-      const isTopNav = (tag === "header" || tag === "nav" || el.getAttribute("role") === "banner") && b.y <= 80;
-      const isFooter = tag === "footer" || el.getAttribute("role") === "contentinfo";
-      return { el, tag, b, cs, isTopNav, isFooter };
-    });
-    raw.sort((a, b) => {
-      if (a.isTopNav !== b.isTopNav) return a.isTopNav ? -1 : 1;
-      if (a.isFooter !== b.isFooter) return a.isFooter ? 1 : -1;
-      return a.b.y - b.b.y;
-    });
-
-    return raw.map((item, idx) => {
-      const { el, tag, b, cs } = item;
-      const heading = el.querySelector("h1,h2,h3");
-      const aria = el.getAttribute("aria-label") || "";
-      let title = aria || (heading ? tidy(heading.innerText || heading.textContent).slice(0, 70) : "");
-      if (!title) {
-        if (item.isTopNav) title = "Top Navigation Bar";
-        else if (item.isFooter) title = "Footer";
-        else if (el.id) title = el.id;
-        else title = `Section ${idx + 1}`;
-      }
-      const slug = (el.id || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || `sec-${idx + 1}`;
-      const sectionId = `sec-${String(idx + 1).padStart(2, "0")}-${slug}`;
-
-      // Sticky stage inside section
-      let stickyEl = null, stickyCs = null;
-      if (cs.position === "sticky" || cs.position === "fixed") { stickyEl = el; stickyCs = cs; }
-      else {
-        for (const desc of el.querySelectorAll(":scope > *, :scope > * > *")) {
-          const dcs = getComputedStyle(desc);
-          if (dcs.position === "sticky" || dcs.position === "fixed") { stickyEl = desc; stickyCs = dcs; break; }
-        }
-      }
-
-      // Internal container
-      let containerEl = null;
-      const rootStage = stickyEl || el;
-      for (const c of [rootStage, ...rootStage.querySelectorAll(":scope > div, :scope > section")]) {
-        if (c.id === "cs-host") continue;
-        const ccs = getComputedStyle(c);
-        const cb = c.getBoundingClientRect();
-        if (cb.height >= 24 && (ccs.maxWidth !== "none" || num(ccs.paddingLeft) >= 12 || /flex|grid/.test(ccs.display))) {
-          containerEl = c;
-          if (c !== rootStage) break;
-        }
-      }
-
-      const bgImgLayers = bgLayers(cs, { urls: new Set() }).map(l => l.kind === "gradient" ? l.value : `url(${l.url}) ${l.size} ${l.position}`);
-      const stBgLayers = stickyEl && stickyEl !== el ? bgLayers(stickyCs, { urls: new Set() }).map(l => l.kind === "gradient" ? l.value : `url(${l.url})`) : [];
-
-      return {
-        el,
-        stickyEl,
-        containerEl,
-        sectionId,
-        order: idx + 1,
-        tag,
-        domId: el.id || "",
-        className: (typeof el.className === "string" ? el.className : "").slice(0, 160),
-        role: el.getAttribute("role") || "",
-        title,
-        isTopNav: item.isTopNav,
-        isFooter: item.isFooter,
-        docBounds: b,
-        marginTopPx: r2(num(cs.marginTop)),
-        marginBottomPx: r2(num(cs.marginBottom)),
-        zIndex: cs.zIndex,
-        overflow: `${cs.overflowX} / ${cs.overflowY}`,
-        background: {
-          color: normColor(stickyCs && stickyEl !== el ? stickyCs.backgroundColor : cs.backgroundColor) || normColor(cs.backgroundColor),
-          layers: [...bgImgLayers, ...stBgLayers],
-          borderRadius: (stickyCs || cs).borderRadius !== "0px" ? (stickyCs || cs).borderRadius : undefined,
-          boxShadow: (stickyCs || cs).boxShadow !== "none" ? normColorsInCss((stickyCs || cs).boxShadow) : undefined,
-          border: num((stickyCs || cs).borderBottomWidth) > 0 ? `${(stickyCs || cs).borderBottomWidth} ${(stickyCs || cs).borderBottomStyle} ${normColor((stickyCs || cs).borderBottomColor)}` : undefined,
-          backdropFilter: ((stickyCs || cs).backdropFilter || (stickyCs || cs).webkitBackdropFilter || "none") !== "none" ? ((stickyCs || cs).backdropFilter || (stickyCs || cs).webkitBackdropFilter) : undefined
-        },
-        sticky: stickyEl ? {
-          selector: elSelector(stickyEl),
-          position: stickyCs.position,
-          topPx: r2(num(stickyCs.top)),
-          viewportBounds: rect1x(stickyEl, 0, 0),
-          outerTrackHeightPx: b.height,
-          trackViewportMultiple: r2(b.height / Math.max(1, innerHeight)),
-          pinnedObserved: false,
-          scrollTravelPx: Math.max(0, r2(b.height - innerHeight))
-        } : null
-      };
-    });
-  }
-
-  function createScrollProbe(sectionsMeta) {
-    const navEl = sectionsMeta.find(s => s.isTopNav)?.el;
-    const navH = navEl ? navEl.offsetHeight : 0;
-
-    // Dense checkpoints for tall sections so scroll-triggered / horizontal stages are never skipped
-    const checkpoints = [];
-    for (const sec of sectionsMeta) {
-      if (sec.docBounds.height > innerHeight * 1.15) {
-        const startY = Math.max(0, sec.docBounds.y - navH);
-        const span = Math.max(1, sec.docBounds.height - innerHeight);
-        for (const f of [0.04, 0.18, 0.34, 0.50, 0.66, 0.82, 0.94]) {
-          checkpoints.push(startY + span * f);
-        }
-      }
+      if (/^(header|nav|section|main|footer|article|aside|button|a|form|input|select|textarea)$/.test(tag)) return false;
+      if (cs.display === "contents") return true;
+      if (childrenNodes.length !== 1) return false;
+      const hasBg = Boolean(normColor(cs.backgroundColor)) || cs.backgroundImage !== "none";
+      const hasBd = num(cs.borderTopWidth) > 0 || num(cs.borderRightWidth) > 0 || num(cs.borderBottomWidth) > 0 || num(cs.borderLeftWidth) > 0;
+      return !hasBg && !hasBd && cs.boxShadow === "none" && cs.position === "static" && cs.transform === "none" && !el.id;
     }
-
-    const readInlineVars = el => {
-      const vars = {};
-      if (!el.style) return vars;
-      for (let i = 0; i < el.style.length; i++) {
-        const p = el.style[i];
-        if (p.startsWith("--")) vars[p] = el.style.getPropertyValue(p).trim();
+    function buildEl(el, org, depth, insideFixed) {
+      if (!el || el.nodeType !== 1) return [];
+      const tU = el.tagName.toUpperCase();
+      if (SKIP_TAGS.has(tU) || el.id === "cs-host" || isFullscreenOverlay(el)) return [];
+      if (seen >= MAX_NODES || depth > MAX_DEPTH) return [];
+      const view = el.ownerDocument.defaultView || window;
+      const cs = view.getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility !== "visible" || parseFloat(cs.opacity) <= 5e-3) return [];
+      if (el.classList && el.classList.contains("sr-only")) return [];
+      if (cs.display === "contents" || tU === "PICTURE") {
+        const out = [];
+        for (const n of childNodesOf(el)) {
+          if (n.nodeType === 3) {
+            for (const tNode of buildTextNode(n, el, cs, org, view)) out.push({ el: null, node: tNode });
+          } else if (n.nodeType === 1) {
+            out.push(...buildEl(n, org, depth + 1, insideFixed));
+          }
+        }
+        return out;
       }
-      return vars;
-    };
-
-    const snapEl = el => {
-      const cs = getComputedStyle(el);
+      const tag = el.tagName.toLowerCase();
+      const isSvgRoot = el.namespaceURI === SVG_NS && tag === "svg";
+      if (el.namespaceURI === SVG_NS && !isSvgRoot) return [];
       const r = el.getBoundingClientRect();
+      const isSvgOv = isSvgRoot ? svgOverflowUnion(el, cs, r) : null;
+      const visRect = isSvgOv || r;
+      if (opts.viewOnly && (visRect.bottom < -40 || visRect.top > innerHeight + 40 || visRect.right < -40 || visRect.left > stab.layoutWidth + 40)) {
+        if (el !== document.body && el !== document.documentElement) return [];
+      }
+      if (visRect.width < 0.5 && visRect.height < 0.5 && !isSvgRoot && !REPLACED_TAGS.has(tag)) return [];
+      const sx = view.scrollX;
+      const sy = view.scrollY;
+      const absX = visRect.left + sx;
+      const absY = visRect.top + sy;
+      let bx = absX;
+      let by = absY;
+      let bw = visRect.width;
+      let bh = visRect.height;
+      let transform = null;
+      let elScale = 1;
       const m = parseMatrix(cs.transform);
-      const tx = m ? r2(m.e) : 0, ty = m ? r2(m.f) : 0;
-      const sx = m ? r2(Math.hypot(m.a, m.b)) : 1, sy = m ? r2(Math.hypot(m.c, m.d)) : 1;
-      const rot = m ? r2(Math.atan2(m.b, m.a) * 180 / Math.PI) : 0;
-      return {
-        op: r2(parseFloat(cs.opacity)),
-        tx, ty, sx, sy, rot,
-        dash: cs.strokeDashoffset && cs.strokeDashoffset !== "0px" ? r2(parseFloat(cs.strokeDashoffset)) : 0,
-        filter: cs.filter === "none" ? "" : cs.filter,
-        scrollLeft: r2(el.scrollLeft || 0),
-        top: r2(r.top), left: r2(r.left), width: r2(r.width), height: r2(r.height),
-        vars: readInlineVars(el)
-      };
-    };
-
-    // Identify candidate animated/horizontal/sticky elements per section
-    const targets = [];
-    const hRails = [];
-    const seenTarget = new Set();
-    for (const sec of sectionsMeta) {
-      const addTarget = (el, reason) => {
-        if (!el || seenTarget.has(el) || el.id === "cs-host" || isFullscreenOverlay(el)) return;
-        seenTarget.add(el);
-        targets.push({ el, selector: elSelector(el), sectionId: sec.sectionId, reason, base: snapEl(el), samples: [], returnSnap: null });
-      };
-
-      const all = [sec.el, ...sec.el.querySelectorAll("*")];
-      for (const el of all) {
-        if (el.id === "cs-host") continue;
-        const cs = getComputedStyle(el);
-        const par = el.parentElement;
-        const pcs = par ? getComputedStyle(par) : null;
-        if (par && pcs && /hidden|clip|auto|scroll/.test(pcs.overflowX) && (el.scrollWidth > par.clientWidth * 1.15 || el.offsetWidth > par.clientWidth * 1.15) && el.children.length >= 2) {
-          if (!hRails.some(h => h.el === el)) {
-            hRails.push({ el, selector: elSelector(el), sectionId: sec.sectionId, viewportEl: par, samples: [], base: snapEl(el) });
+      if (m) {
+        const rot = Math.atan2(m.b, m.a) * 180 / Math.PI;
+        const msx = Math.hypot(m.a, m.b);
+        const msy = Math.hypot(m.c, m.d);
+        if (Math.abs(msx - 1) > 0.02 && Math.abs(rot) < 0.5) elScale = msx;
+        if (Math.abs(rot) >= 0.5) {
+          transform = { matrix: cs.transform, rotation: r2(rot), scaleX: r2(msx), scaleY: r2(msy), translateX: P(m.e), translateY: P(m.f) };
+          const hEl = el;
+          if (typeof hEl.offsetWidth === "number" && hEl.offsetWidth > 0 && !isSvgOv) {
+            bw = hEl.offsetWidth * elScale;
+            bh = hEl.offsetHeight * elScale;
+            bx = absX + visRect.width / 2 - bw / 2;
+            by = absY + visRect.height / 2 - bh / 2;
           }
-          addTarget(el, "horizontal-track");
-        }
-        const hasWillChange = cs.willChange && cs.willChange !== "auto";
-        const hasAnim = cs.animationName && cs.animationName !== "none";
-        const hasTrans = cs.transitionDuration && cs.transitionDuration !== "0s";
-        const hasDash = cs.strokeDasharray && cs.strokeDasharray !== "none";
-        const zeroOp = parseFloat(cs.opacity) < 0.05 && cs.display !== "none" && cs.visibility !== "hidden";
-        const hasStyleAttr = el.hasAttribute("style");
-        if (hasWillChange || hasAnim || hasTrans || hasDash || zeroOp || hasStyleAttr || el.tagName === "IMG" && /hero|parallax|zoom/i.test(el.className || el.id)) {
-          addTarget(el, hasDash ? "svg-stroke" : zeroOp ? "scroll-reveal" : "dynamic-style");
         }
       }
-    }
-
-    const stickySamples = new Map();
-    let sampleCount = 0;
-
-    function sample(scrollY) {
-      sampleCount++;
-      for (const sec of sectionsMeta) {
-        if (!sec.sticky || !sec.stickyEl) continue;
-        const sr = sec.el.getBoundingClientRect();
-        const stR = sec.stickyEl.getBoundingClientRect();
-        const expTop = sec.sticky.topPx;
-        if (sr.top <= expTop + 6 && sr.bottom >= expTop + stR.height - 6 && Math.abs(stR.top - expTop) <= 8) {
-          stickySamples.set(sec.sectionId, (stickySamples.get(sec.sectionId) || 0) + 1);
-        }
+      const isFixedOrSticky = (cs.position === "fixed" || cs.position === "sticky") && el !== document.body && !insideFixed;
+      const targetOrg = isFixedOrSticky ? { x: sx, y: sy } : org;
+      let type = "container";
+      if (isSvgRoot) type = "svg";
+      else if (tag === "img") type = "image";
+      else if (tag === "video") type = "video";
+      else if (tag === "canvas") type = "canvas";
+      else if (tag === "iframe") type = "iframe";
+      else if (tag === "input" || tag === "textarea" || tag === "select") type = "input";
+      const attrs = {};
+      for (const a of ["href", "role", "type", "placeholder", "target", "title"]) {
+        const v = el.getAttribute(a);
+        if (v) attrs[a] = v.slice(0, 300);
       }
-      for (const t of targets) {
-        if (!t.el.isConnected) continue;
-        const sec = sectionsMeta.find(s => s.sectionId === t.sectionId);
-        const startY = Math.max(0, sec.docBounds.y - navH);
-        const span = Math.max(1, sec.docBounds.height - innerHeight);
-        const prog = sec.docBounds.height > innerHeight * 1.1 ? r2(Math.max(0, Math.min(1, (scrollY - startY) / span))) : null;
-        t.samples.push({ y: Math.round(scrollY), prog, ...snapEl(t.el) });
-      }
-      for (const hr of hRails) {
-        if (!hr.el.isConnected) continue;
-        const sec = sectionsMeta.find(s => s.sectionId === hr.sectionId);
-        const startY = Math.max(0, sec.docBounds.y - navH);
-        const span = Math.max(1, sec.docBounds.height - innerHeight);
-        const prog = r2(Math.max(0, Math.min(1, (scrollY - startY) / span)));
-        hr.samples.push({ y: Math.round(scrollY), prog, ...snapEl(hr.el) });
-      }
-    }
-
-    function sampleReturnToZero() {
-      for (const t of targets) {
-        if (t.el.isConnected) t.returnSnap = snapEl(t.el);
-      }
-    }
-
-    function finalize() {
-      const animations = [];
-      const horizontalTracks = [];
-      let animIdx = 0;
-
-      for (const sec of sectionsMeta) {
-        if (sec.sticky && (stickySamples.get(sec.sectionId) || 0) >= 2) {
-          sec.sticky.pinnedObserved = true;
-        }
-      }
-
-      for (const hr of hRails) {
-        const allPts = [hr.base, ...hr.samples];
-        const txs = allPts.map(p => p.tx);
-        const sls = allPts.map(p => p.scrollLeft);
-        const minTx = Math.min(...txs), maxTx = Math.max(...txs);
-        const maxSl = Math.max(...sls);
-        const vpW = r2(hr.viewportEl.clientWidth || hr.viewportEl.getBoundingClientRect().width);
-        const trkW = r2(Math.max(hr.el.scrollWidth, hr.el.offsetWidth, hr.el.getBoundingClientRect().width));
-        const kids = [...hr.el.children].filter(c => c.getBoundingClientRect().width > 20);
-        if (Math.abs(maxTx - minTx) > 40 || maxSl > 40 || trkW > vpW * 1.15) {
-          const panelW = kids.length ? r2(kids[0].getBoundingClientRect().width) : vpW;
-          const panelH = kids.length ? r2(kids[0].getBoundingClientRect().height) : r2(hr.el.getBoundingClientRect().height);
-          const sec = sectionsMeta.find(s => s.sectionId === hr.sectionId);
-
-          // Detect dwell plateaus in sorted section-progress samples
-          const inSec = hr.samples.filter(s => s.prog >= 0 && s.prog <= 1).sort((a, b) => a.prog - b.prog);
-          const dwells = [];
-          for (let i = 1; i < inSec.length; i++) {
-            if (Math.abs(inSec[i].tx - inSec[i - 1].tx) <= 15 && inSec[i].prog - inSec[i - 1].prog >= 0.08) {
-              dwells.push(`~${Math.round(inSec[i - 1].prog * 100)}–${Math.round(inSec[i].prog * 100)}% (translateX ≈ ${inSec[i].tx}px)`);
-            }
-          }
-
-          const panels = kids.map((k, idx) => {
-            const hEl = k.querySelector("h1,h2,h3,h4");
-            const texts = [...k.querySelectorAll("h1,h2,h3,h4,p,span")].map(x => tidy(x.textContent)).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 8);
-            const assets = [...k.querySelectorAll("img,svg,video,canvas")].map(x => x.tagName === "IMG" ? (x.getAttribute("src") || x.currentSrc || x.alt || "img") : x.tagName.toLowerCase());
-            const buttons = [...k.querySelectorAll("button,a")].map(x => tidy(x.textContent)).filter(Boolean).slice(0, 6);
-            return {
-              index: idx + 1,
-              title: hEl ? tidy(hEl.textContent).slice(0, 60) : `Panel ${idx + 1}`,
-              summary: texts.slice(0, 3).join(" — "),
-              bounds: rect1x(k, 0, 0),
-              texts,
-              assets,
-              buttons
-            };
-          });
-
-          horizontalTracks.push({
-            sectionId: hr.sectionId,
-            trackSelector: hr.selector,
-            viewportWidth: vpW,
-            trackTotalWidth: trkW,
-            panelCount: kids.length || Math.max(1, Math.round(trkW / Math.max(1, vpW))),
-            panelWidth: panelW,
-            panelHeight: panelH,
-            scrollTravelPx: sec ? Math.max(0, r2(sec.docBounds.height - innerHeight)) : 0,
-            totalTranslateXPx: r2(minTx - maxTx),
-            direction: Math.abs(maxTx - minTx) > 40 ? "vertical-scroll -> horizontal-left (translate3d)" : "native-horizontal-scroll",
-            dwellPlateaus: dwells.slice(0, 6),
-            panels,
-            confidence: Math.abs(maxTx - minTx) > 40 ? "Observed" : "Inspected"
-          });
-        }
-      }
-
-      for (const t of targets) {
-        const pts = [t.base, ...t.samples];
-        const ops = pts.map(p => p.op), txs = pts.map(p => p.tx), tys = pts.map(p => p.ty), sxs = pts.map(p => p.sx), dashes = pts.map(p => p.dash);
-        const opDelta = Math.max(...ops) - Math.min(...ops);
-        const txDelta = Math.max(...txs) - Math.min(...txs);
-        const tyDelta = Math.max(...tys) - Math.min(...tys);
-        const sxDelta = Math.max(...sxs) - Math.min(...sxs);
-        const dashDelta = Math.max(...dashes) - Math.min(...dashes);
-        const varKeys = new Set(); pts.forEach(p => Object.keys(p.vars || {}).forEach(k => varKeys.add(k)));
-        const varChanges = [];
-        for (const vk of varKeys) {
-          const vals = pts.map(p => p.vars[vk]).filter(v => v !== undefined);
-          if (vals.length >= 2 && new Set(vals).size >= 2) varChanges.push(`${vk}: ${vals[0]} -> ${vals[vals.length - 1]}`);
-        }
-
-        if (opDelta < 0.05 && txDelta < 4 && tyDelta < 4 && sxDelta < 0.02 && dashDelta < 2 && !varChanges.length) continue;
-
-        const fmtState = p => {
-          const parts = [];
-          if (opDelta >= 0.05) parts.push(`opacity: ${p.op}`);
-          if (txDelta >= 4 || tyDelta >= 4) parts.push(`translate(${p.tx}px, ${p.ty}px)`);
-          if (sxDelta >= 0.02) parts.push(`scale(${p.sx})`);
-          if (dashDelta >= 2) parts.push(`strokeDashoffset: ${p.dash}`);
-          if (varChanges.length && Object.keys(p.vars || {}).length) parts.push(Object.entries(p.vars).map(([k, v]) => `${k}=${v}`).join(", "));
-          return parts.join("; ") || "unchanged";
-        };
-
-        const activeSamples = t.samples.filter(s => s.prog !== null && (Math.abs(s.op - t.base.op) > 0.04 || Math.abs(s.tx - t.base.tx) > 4 || Math.abs(s.ty - t.base.ty) > 4 || Math.abs(s.sx - t.base.sx) > 0.02 || Math.abs(s.dash - t.base.dash) > 2));
-        const scrollWin = activeSamples.length
-          ? `${Math.round(Math.min(...activeSamples.map(s => s.prog)) * 100)}%–${Math.round(Math.max(...activeSamples.map(s => s.prog)) * 100)}% section scroll`
-          : "during page scroll";
-
-        const peak = pts.reduce((best, cur) => {
-          if (opDelta >= 0.05 && cur.op > best.op) return cur;
-          if (dashDelta >= 2 && cur.dash < best.dash) return cur;
-          if (sxDelta >= 0.02 && cur.sx > best.sx) return cur;
-          return best;
-        }, pts[Math.floor(pts.length / 2)] || pts[0]);
-        const midPt = t.samples.length ? t.samples[Math.floor(t.samples.length / 2)] : peak;
-        const endPt = t.samples.length ? t.samples[t.samples.length - 1] : peak;
-        const midDisplay = (txDelta >= 4 || tyDelta >= 4) && opDelta < 0.05 ? midPt : peak;
-        const reversible = t.returnSnap
-          ? (Math.abs(t.returnSnap.op - t.base.op) < 0.05 && Math.abs(t.returnSnap.tx - t.base.tx) < 4 && Math.abs(t.returnSnap.ty - t.base.ty) < 4 && Math.abs(t.returnSnap.dash - t.base.dash) < 2 ? "Yes (Observed on return to scrollY=0)" : "No / Partial")
-          : "Unknown";
-
-        const kind = dashDelta >= 2 ? "svg-stroke" : (opDelta >= 0.05 || txDelta >= 4 || tyDelta >= 4 || sxDelta >= 0.02 || varChanges.length) ? "scroll-scrubbed" : "scroll-triggered";
-        const cs = getComputedStyle(t.el);
-        animations.push({
-          id: `ANIM-${String(++animIdx).padStart(2, "0")}`,
-          target: t.selector,
-          sectionId: t.sectionId,
-          kind,
-          trigger: "Scroll progress (window.scroll / rAF)",
-          initialState: fmtState(t.base),
-          peakState: fmtState(midDisplay),
-          finalState: fmtState(endPt),
-          duration: cs.transitionDuration && cs.transitionDuration !== "0s" ? `${cs.transitionDuration} (CSS transition) / scroll-coupled` : "Scroll-coupled (scrubbed by scroll distance)",
-          delay: cs.transitionDelay && cs.transitionDelay !== "0s" ? cs.transitionDelay : "0s",
-          easing: cs.transitionTimingFunction && cs.transitionTimingFunction !== "ease" ? cs.transitionTimingFunction : "JS scroll curve / smoothstep or linear",
-          scrollWindow: scrollWin,
-          reversible,
-          repeats: "Every scroll pass",
-          confidence: "Observed"
-        });
-      }
-
-      // WAAPI / CSS active animations
-      try {
-        for (const a of document.getAnimations({ subtree: true })) {
-          const tgt = a.effect && a.effect.target;
-          if (!tgt || tgt.id === "cs-host" || (tgt.closest && tgt.closest("#cs-host"))) continue;
-          const sec = sectionsMeta.find(s => s.el.contains(tgt));
-          const timing = a.effect.getTiming ? a.effect.getTiming() : {};
-          const animName = a.animationName || a.id || (a.transitionProperty ? `transition(${a.transitionProperty})` : "waapi");
-          animations.push({
-            id: `ANIM-${String(++animIdx).padStart(2, "0")}`,
-            target: `${elSelector(tgt)} (${animName})`,
-            sectionId: sec ? sec.sectionId : "document",
-            kind: a.transitionProperty ? "css-transition" : "waapi",
-            trigger: a.transitionProperty ? "CSS property transition" : "CSS / WAAPI animation",
-            initialState: "Computed start",
-            peakState: `playState: ${a.playState}`,
-            finalState: "Computed end",
-            duration: typeof timing.duration === "number" ? `${timing.duration}ms` : String(timing.duration || "Unknown"),
-            delay: typeof timing.delay === "number" ? `${timing.delay}ms` : "0ms",
-            easing: String(timing.easing || "linear"),
-            repeats: timing.iterations === Infinity ? "Infinite" : String(timing.iterations ?? 1),
-            reversible: String(timing.direction || "normal"),
-            confidence: "Inspected"
-          });
-        }
-      } catch (_) {}
-
-      return { animations, horizontalTracks, sampleCount };
-    }
-
-    return { checkpoints, sample, sampleReturnToZero, finalize };
-  }
-
-  async function probeCanvasAnimations(sectionsMeta) {
-    const out = [];
-    const canvases = [...document.querySelectorAll("canvas")].filter(c => !c.closest("#cs-host"));
-    if (!canvases.length) return out;
-    const snapPx = c => {
-      try {
-        const ctx2 = c.getContext("2d");
-        if (ctx2 && c.width > 0 && c.height > 0) {
-          const sx = Math.max(0, Math.floor(c.width * 0.2));
-          const sy = Math.max(0, Math.floor(c.height * 0.2));
-          const sw = Math.max(1, Math.min(c.width - sx, 360));
-          const sh = Math.max(1, Math.min(c.height - sy, 220));
-          const d = ctx2.getImageData(sx, sy, sw, sh).data;
-          let sum = 0; for (let i = 0; i < d.length; i += 11) sum = (sum * 31 + d[i]) >>> 0;
-          return `2d:${sum}`;
-        }
-      } catch (_) {}
-      try { return `uri:${c.toDataURL().slice(-80)}`; } catch (_) { return null; }
-    };
-    const f1 = canvases.map(snapPx);
-    await sleep(90);
-    await waitRaf2();
-    const f2 = canvases.map(snapPx);
-    canvases.forEach((c, i) => {
-      const sec = sectionsMeta.find(s => s.el.contains(c));
-      const changed = f1[i] && f2[i] && f1[i] !== f2[i];
-      if (changed) {
-        out.push({
-          id: `ANIM-CVS-${i + 1}`,
-          target: elSelector(c),
-          sectionId: sec ? sec.sectionId : "document",
-          kind: "canvas-raf",
-          trigger: "Continuous requestAnimationFrame loop",
-          initialState: "2D/WebGL canvas frame N",
-          peakState: "Pixels mutating every animation frame",
-          finalState: "Continuous loop",
-          duration: "Continuous (60fps / rAF)",
-          delay: "0ms",
-          easing: "Custom canvas draw loop",
-          repeats: "Infinite (unless prefers-reduced-motion: reduce)",
-          reversible: "N/A",
-          confidence: "Observed"
-        });
-      }
-    });
-    return out;
-  }
-
-  async function probeInteractions(sectionsMeta, cssInfo) {
-    const items = [];
-    const matchPseudo = (el, pseudo) => {
-      const hits = [];
-      for (const r of cssInfo.pseudoRules) {
-        if (r.pseudo !== pseudo) continue;
-        let matched = false;
-        try { matched = el.matches(r.base); } catch (_) { matched = false; }
-        if (matched) {
-          const kv = Object.entries(r.props).map(([k, v]) => `${k}: ${v}`).join("; ");
-          if (kv) hits.push(`${r.base}:${pseudo}${r.tail} { ${kv} }`);
-        }
-      }
-      return hits.slice(0, 3).join(" | ");
-    };
-
-    const interactiveEls = [...document.querySelectorAll("a,button,[role='button'],[role='tab'],summary,input,select,textarea")].filter(el => !el.closest("#cs-host"));
-    const sx = window.scrollX, sy = window.scrollY;
-    const origOpen = window.open;
-    const origClip = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText.bind(navigator.clipboard) : null;
-    let probedCount = 0;
-
-    for (let idx = 0; idx < interactiveEls.length; idx++) {
-      const el = interactiveEls[idx];
-      const cs = getComputedStyle(el);
-      if (cs.display === "none" || cs.visibility === "hidden") continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
-      const sec = sectionsMeta.find(s => s.el.contains(el));
-      const sectionId = sec ? sec.sectionId : "document";
-      const tag = el.tagName.toLowerCase();
-      const label = tidy(el.textContent) || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.value || tag;
-      const href = el.getAttribute("href") || undefined;
-      const target = el.getAttribute("target") || undefined;
-      const role = el.getAttribute("role") || undefined;
-      const type = el.getAttribute("type") || undefined;
-
-      const bg = normColor(cs.backgroundColor) || "transparent";
-      const col = normColor(cs.color) || "inherit";
-      const br = cs.borderRadius !== "0px" ? `radius: ${cs.borderRadius}` : "";
-      const bd = num(cs.borderTopWidth) > 0 ? `border: ${cs.borderTopWidth} ${normColor(cs.borderTopColor)}` : "";
-      const defaultStyle = [`bg: ${bg}`, `color: ${col}`, br, bd, `font: ${r2(num(cs.fontSize))}px w${cs.fontWeight}`].filter(Boolean).join(", ");
-      const hoverCss = matchPseudo(el, "hover") || undefined;
-      const focusCss = matchPseudo(el, "focus") || matchPseudo(el, "focus-visible") || undefined;
-      const activeCss = matchPseudo(el, "active") || undefined;
-
-      let probedOutcome = "";
-      let probeStatus = "Inspected (CSS/DOM)";
-
-      if (href) {
-        if (href.startsWith("#")) {
-          const tgtSec = sectionsMeta.find(s => s.domId === href.slice(1));
-          probedOutcome = `In-page anchor link scrolling to ${href}${tgtSec ? ` (${tgtSec.title})` : ""}`;
-        } else {
-          probedOutcome = `Navigates to ${href}${target === "_blank" ? " (new tab)" : ""}`;
-        }
-      } else if (tag === "button" || role === "button" || role === "tab" || tag === "summary") {
-        const unsafe = /install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss|reinstall/i.test(label + " " + (el.id || ""));
-        const isSafeSwitch = !unsafe && (role === "tab" || el.hasAttribute("data-pstep") || el.hasAttribute("data-sstep") || el.hasAttribute("data-browser") || el.hasAttribute("aria-controls") || el.hasAttribute("aria-selected") || el.hasAttribute("aria-expanded") || tag === "summary");
-        if (isSafeSwitch && probedCount < 14) {
-          probedCount++;
-          const origY = window.scrollY;
-          const prevActive = el.parentElement ? [...el.parentElement.children].find(c => c.classList.contains("active") || c.getAttribute("aria-selected") === "true") : null;
-          const changes = [];
-          const mo = new MutationObserver(muts => {
-            for (const m of muts) {
-              if (m.target.id === "cs-host" || (m.target.closest && m.target.closest("#cs-host"))) continue;
-              if (m.type === "characterData" && m.target.parentElement) {
-                changes.push(`${elSelector(m.target.parentElement)} text -> "${tidy(m.target.parentElement.textContent).slice(0, 60)}"`);
-              } else if (m.type === "attributes") {
-                if (m.attributeName === "class" && m.target.classList.contains("active")) changes.push(`${elSelector(m.target)} became .active`);
-                else if (m.attributeName === "href" || m.attributeName === "aria-selected" || m.attributeName === "aria-expanded") {
-                  changes.push(`${elSelector(m.target)}[${m.attributeName}]="${m.target.getAttribute(m.attributeName)}"`);
-                }
-              }
-            }
-          });
-          let scrolledTarget = null;
-          const origScrollTo = window.scrollTo.bind(window);
-          try {
-            window.open = () => null;
-            if (navigator.clipboard && origClip) navigator.clipboard.writeText = async () => {};
-            window.scrollTo = (a, b) => {
-              const topVal = typeof a === "object" && a ? a.top : b;
-              if (Number.isFinite(topVal)) scrolledTarget = Math.round(topVal);
-            };
-            mo.observe(document.body, { subtree: true, attributes: true, characterData: true, attributeFilter: ["class", "aria-selected", "aria-expanded", "href", "hidden"] });
-            el.click();
-            await sleep(40);
-          } catch (_) {
-          } finally {
-            mo.disconnect();
-            window.scrollTo = origScrollTo;
-            window.open = origOpen;
-            if (navigator.clipboard && origClip) navigator.clipboard.writeText = origClip;
-          }
-          const uniqChanges = [...new Set(changes)].slice(0, 5);
-          const parts = [];
-          if (scrolledTarget !== null) parts.push(`Scrolls window to y ≈ ${scrolledTarget}px`);
-          if (uniqChanges.length) parts.push(`DOM updates: ${uniqChanges.join("; ")}`);
-          probedOutcome = parts.length ? parts.join(" | ") : "Clicked without immediate DOM/scroll mutation (may require user gesture or async state)";
-          probeStatus = "Observed (probed)";
-          // Restore previous active tab/state if changed
-          try {
-            if (prevActive && prevActive !== el) prevActive.click();
-            origScrollTo(0, origY);
-          } catch (_) {}
-        } else if (unsafe) {
-          probeStatus = "Skipped (side-effect guarded)";
-          probedOutcome = "Skipped synthetic click (external/clipboard/install/action button) — inspect JS handler or test manually";
-        } else {
-          probeStatus = "Unknown";
-          probedOutcome = "Click handler not auto-probed (no declarative tab/step/aria attributes)";
-        }
-      }
-
-      items.push({
-        id: `INT-${String(items.length + 1).padStart(2, "0")}`,
-        sectionId,
-        tag,
-        role,
+      const nodeStyle = styleOf(cs, bw, bh, elScale);
+      const node = {
+        id: "",
         type,
-        label: label.slice(0, 80),
-        href,
-        target,
-        docBounds: { x: r2(r.left + sx), y: r2(r.top + sy), width: r2(r.width), height: r2(r.height) },
-        defaultStyle,
-        hoverCss,
-        focusCss,
-        activeCss,
-        probedOutcome,
-        probeStatus
+        tag,
+        idAttribute: el.id || "",
+        className: (typeof el.className === "string" ? el.className : "").slice(0, 200),
+        name: el.getAttribute("aria-label") || el.getAttribute("alt") || el.getAttribute("title") || el.id || tag,
+        bounds: { x: P(bx - targetOrg.x), y: P(by - targetOrg.y), width: P(bw), height: P(bh) },
+        text: "",
+        asset: null,
+        style: nodeStyle,
+        transform,
+        children: []
+      };
+      if (Object.keys(attrs).length) node.attrs = attrs;
+      seen++;
+      nodeRectChecks.push({
+        el,
+        docX: bx,
+        docY: by,
+        w: bw,
+        h: bh,
+        nodeIdRef: node,
+        name: String(node.name)
+      });
+      const finish = () => {
+        if (isFixedOrSticky) {
+          fixedOverlays.push({ el, node });
+          return [];
+        }
+        return [{ el, node }];
+      };
+      if (isSvgRoot) {
+        try {
+          node.asset = { kind: "svg", markup: serializeSvgElement(el, view, isSvgOv) };
+        } catch {
+          node.asset = { kind: "svg", markup: null };
+        }
+        return finish();
+      }
+      if (tag === "img") {
+        const img = el;
+        const src = img.currentSrc || img.src || "";
+        node.asset = { kind: "image", url: src || null, alt: img.alt || "", naturalWidth: img.naturalWidth || 0, naturalHeight: img.naturalHeight || 0 };
+        if (src && !/^data:/.test(src)) assetUrls.add(src);
+        return finish();
+      }
+      if (tag === "canvas") {
+        const cv = el;
+        let url = null;
+        try {
+          url = cv.toDataURL("image/png");
+        } catch {
+          warnings.push(`Canvas "${node.name}" is tainted and could not be rasterized.`);
+        }
+        node.asset = { kind: "image", url, alt: url ? "" : "canvas (tainted)", naturalWidth: cv.width, naturalHeight: cv.height };
+        return finish();
+      }
+      if (tag === "video") {
+        const v = el;
+        let url = v.poster || null;
+        if (url) assetUrls.add(url);
+        node.asset = { kind: "image", url, alt: "video", naturalWidth: v.videoWidth || 0, naturalHeight: v.videoHeight || 0 };
+        return finish();
+      }
+      if (tag === "iframe") {
+        try {
+          const doc = el.contentDocument;
+          if (doc && doc.body) {
+            nodeStyle.clip = true;
+            node.children = buildEl(doc.body, { x: 0, y: 0 }, depth + 1, isFixedOrSticky || insideFixed).map((x) => x.node);
+          }
+        } catch {
+          crossOriginIframes++;
+          node.crossOrigin = true;
+          node.name = `iframe: ${el.src || "(cross-origin)"}`;
+        }
+        return finish();
+      }
+      const childOrg = { x: bx, y: by };
+      const childWrapped = [];
+      for (const n of childNodesOf(el)) {
+        if (seen >= MAX_NODES) break;
+        if (n.nodeType === 3) {
+          for (const tNode of buildTextNode(n, el, cs, childOrg, view)) {
+            childWrapped.push({ el: null, node: tNode });
+          }
+        } else if (n.nodeType === 1) {
+          childWrapped.push(...buildEl(n, childOrg, depth + 1, isFixedOrSticky || insideFixed));
+        }
+      }
+      if (depth > 1 && !isFixedOrSticky && isPaintlessWrapper(el, cs, childWrapped)) {
+        const only = childWrapped[0];
+        const cb = only.node.bounds;
+        cb.x = r2(cb.x + P(bx - org.x));
+        cb.y = r2(cb.y + P(by - org.y));
+        return [only];
+      }
+      const sortedKids = stackingContextSort(
+        childWrapped.filter((c) => c.el !== null)
+      );
+      const textKids = childWrapped.filter((c) => c.el === null);
+      node.children = [...textKids.map((x) => x.node), ...sortedKids.map((x) => x.node)];
+      return finish();
+    }
+    const body = document.body;
+    const bodyChildren = buildEl(body, { x: 0, y: 0 }, 1, false).map((x) => x.node);
+    if (fixedOverlays.length > 0) {
+      const sortedFixed = stackingContextSort(fixedOverlays);
+      bodyChildren.push({
+        id: "fixed-overlays-frame",
+        type: "container",
+        tag: "div",
+        name: "Fixed overlays",
+        isFixedOverlayFrame: true,
+        bounds: { x: 0, y: 0, width: P(stab.layoutWidth), height: P(stab.viewportHeight) },
+        text: "",
+        asset: null,
+        style: { display: "block", position: "fixed", backgroundColor: null, opacity: 1, clip: false },
+        children: sortedFixed.map((f) => f.node)
       });
     }
-    return { items, probedCount };
-  }
-
-  function buildSiteAnalysis(sectionsMeta, envInfo, cssInfo, scrollRes, interactionInfo, cap) {
-    const assetRecords = [];
-    const seenAssetEl = new Map();
-    const registerAsset = (el, rec) => {
-      const id = `ASSET-${String(assetRecords.length + 1).padStart(2, "0")}`;
-      assetRecords.push({ assetId: id, ...rec });
-      if (el) seenAssetEl.set(el, id);
-      return id;
-    };
-
-    const parentClipped = el => {
-      const p = el.parentElement;
-      if (!p || p === document.body) return false;
-      const pcs = getComputedStyle(p);
-      if (!(/hidden|clip/.test(pcs.overflowX) || /hidden|clip/.test(pcs.overflowY))) return false;
-      const er = el.getBoundingClientRect(), pr = p.getBoundingClientRect();
-      return er.width > pr.width + 2 || er.height > pr.height + 2 || er.left < pr.left - 2 || er.right > pr.right + 2 || er.top < pr.top - 2 || er.bottom > pr.bottom + 2;
-    };
-    const isActuallyVisible = el => {
-      for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
-        if (cur.hasAttribute("hidden")) return false;
-        const cs = getComputedStyle(cur);
-        if (cs.display === "none" || cs.visibility === "hidden") return false;
-      }
-      return true;
-    };
-
-    const sx = window.scrollX, sy = window.scrollY;
-    for (const sec of sectionsMeta) {
-      sec.docBounds = rect1x(sec.el, sx, sy);
-      const imgs = sec.el.querySelectorAll("img");
-      for (const img of imgs) {
-        if (!isActuallyVisible(img)) continue;
-        const r = img.getBoundingClientRect();
-        const cs = getComputedStyle(img);
-        const url = img.currentSrc || img.getAttribute("src") || "";
-        const isLogo = /logo|brand|mascot|icon/i.test((img.alt || "") + " " + (img.className || "") + " " + url) && r.width <= 420;
-        const inBg = !!img.closest("[class*='bg']") || (cs.position === "absolute" && r.width > 120) || (img.parentElement && getComputedStyle(img.parentElement).position === "absolute" && r.width > 120);
-        const role = inBg ? "background-visual" : isLogo ? "brand-or-mascot-image" : "foreground-content-image";
-        registerAsset(img, {
-          kind: "img",
-          url: url || "(missing src)",
-          alt: img.alt || "",
-          sectionId: sec.sectionId,
-          elementLabel: elSelector(img),
-          role,
-          intrinsicSize: img.naturalWidth > 0 ? `${img.naturalWidth}×${img.naturalHeight}px` : "0×0 (unloaded/unknown)",
-          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
-          docBounds: rect1x(img, sx, sy),
-          parentRelBounds: relRect1x(img, img.parentElement),
-          objectFit: cs.objectFit,
-          objectPosition: cs.objectPosition,
-          maskImage: (cs.maskImage || cs.webkitMaskImage || "none") !== "none" ? (cs.maskImage || cs.webkitMaskImage) : undefined,
-          mixBlendMode: cs.mixBlendMode !== "normal" ? cs.mixBlendMode : undefined,
-          clipPath: cs.clipPath !== "none" ? cs.clipPath : undefined,
-          borderRadius: cs.borderRadius !== "0px" ? cs.borderRadius : undefined,
-          opacity: r2(parseFloat(cs.opacity)),
-          filter: cs.filter !== "none" ? cs.filter : undefined,
-          transform: cs.transform !== "none" ? cs.transform : undefined,
-          croppedByParent: parentClipped(img),
-          loadingStatus: img.complete && img.naturalWidth > 0 ? "loaded" : img.complete ? "broken" : "pending",
-          confidence: img.complete && img.naturalWidth > 0 ? "Observed" : "Unavailable"
-        });
-      }
-
-      const svgs = sec.el.querySelectorAll("svg");
-      for (const svg of svgs) {
-        if (svg.closest("#cs-host")) continue;
-        const r = svg.getBoundingClientRect();
-        if (r.width < 1 && r.height < 1) continue;
-        const cs = getComputedStyle(svg);
-        const shapes = {};
-        const colors = new Set();
-        const elemSummaries = [];
-        const shapeEls = [...svg.querySelectorAll("path,polyline,polygon,circle,ellipse,rect,line")];
-        for (const shEl of shapeEls) {
-          const st = shEl.tagName.toLowerCase();
-          shapes[st] = (shapes[st] || 0) + 1;
-          const scs = getComputedStyle(shEl);
-          if (scs.fill && scs.fill !== "none") colors.add(normColor(scs.fill) || scs.fill);
-          if (scs.stroke && scs.stroke !== "none") colors.add(normColor(scs.stroke) || scs.stroke);
-          if (shapeEls.length <= 14) {
-            const pts = shEl.getAttribute("points") ? ` points="${shEl.getAttribute("points")}"` : "";
-            const dAttr = shEl.getAttribute("d") ? ` d="${shEl.getAttribute("d").slice(0, 48)}"` : "";
-            const geom = st === "circle" ? ` cx=${shEl.getAttribute("cx")} cy=${shEl.getAttribute("cy")} r=${shEl.getAttribute("r")}` : "";
-            elemSummaries.push(`${elSelector(shEl)}${pts}${geom}${dAttr}`);
-          }
-        }
-        registerAsset(svg, {
-          kind: "inline-svg",
-          url: `inline-svg:${elSelector(svg)}`,
-          alt: svg.getAttribute("aria-label") || "",
-          sectionId: sec.sectionId,
-          elementLabel: elSelector(svg),
-          role: r.width >= 200 ? "diagram-or-illustration-svg" : "icon-or-avatar-svg",
-          intrinsicSize: svg.getAttribute("viewBox") ? `viewBox(${svg.getAttribute("viewBox")})` : "no viewBox",
-          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
-          docBounds: rect1x(svg, sx, sy),
-          parentRelBounds: relRect1x(svg, svg.parentElement),
-          opacity: r2(parseFloat(cs.opacity)),
-          croppedByParent: parentClipped(svg),
-          svgSummary: { viewBox: svg.getAttribute("viewBox") || undefined, shapes, colors: [...colors].slice(0, 8), elements: elemSummaries.length ? elemSummaries : undefined },
-          loadingStatus: "inline",
-          confidence: "Observed"
-        });
-      }
-
-      for (const cv of sec.el.querySelectorAll("canvas")) {
-        if (cv.closest("#cs-host")) continue;
-        const r = cv.getBoundingClientRect();
-        let status = "rendered";
-        try { cv.toDataURL(); } catch (_) { status = "tainted-canvas"; }
-        registerAsset(cv, {
-          kind: "canvas",
-          url: `canvas:${elSelector(cv)}`,
-          sectionId: sec.sectionId,
-          elementLabel: elSelector(cv),
-          role: getComputedStyle(cv).position === "absolute" ? "animated-background-canvas" : "canvas-visual",
-          intrinsicSize: `${cv.width}×${cv.height}px`,
-          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
-          docBounds: rect1x(cv, sx, sy),
-          parentRelBounds: relRect1x(cv, cv.parentElement),
-          loadingStatus: status,
-          confidence: "Observed"
-        });
-      }
-
-      for (const v of sec.el.querySelectorAll("video")) {
-        const r = v.getBoundingClientRect();
-        const url = v.currentSrc || v.src || v.poster || "(no src)";
-        registerAsset(v, {
-          kind: "video",
-          url,
-          sectionId: sec.sectionId,
-          elementLabel: elSelector(v),
-          role: "video-media",
-          intrinsicSize: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}px` : "unknown",
-          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
-          docBounds: rect1x(v, sx, sy),
-          parentRelBounds: relRect1x(v, v.parentElement),
-          objectFit: getComputedStyle(v).objectFit,
-          loadingStatus: v.readyState >= 2 ? "loaded" : "metadata-only",
-          confidence: "Observed"
-        });
-      }
-
-      // CSS background images inside section
-      for (const el of sec.el.querySelectorAll("*")) {
-        const cs = getComputedStyle(el);
-        for (const l of bgLayers(cs, { urls: new Set() })) {
-          if (l.kind === "image" && l.url) {
-            const r = el.getBoundingClientRect();
-            registerAsset(null, {
-              kind: "css-bg",
-              url: l.url,
-              sectionId: sec.sectionId,
-              elementLabel: elSelector(el),
-              role: "css-background-image",
-              intrinsicSize: "unknown (CSS background)",
-              renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
-              docBounds: rect1x(el, sx, sy),
-              parentRelBounds: relRect1x(el, el.parentElement),
-              backgroundSize: l.size,
-              backgroundPosition: l.position,
-              backgroundRepeat: l.repeat,
-              loadingStatus: "inspected-from-css",
-              confidence: "Inspected"
-            });
-          }
-        }
-      }
-    }
-
-    // Build section specifications with full element trees (no 240-line global cap!)
-    const allAnims = [...scrollRes.animations];
-    const sections = sectionsMeta.map(sec => {
-      const stageEl = sec.stickyEl || sec.el;
-      const stageRect = stageEl.getBoundingClientRect();
-      const compositionNotes = [];
-      const layeringNotes = [];
-
-      if (sec.sticky) {
-        compositionNotes.push(
-          `Outer track \`${elSelector(sec.el)}\` spans ${sec.docBounds.height}px (${sec.sticky.trackViewportMultiple}× viewport height) while inner \`${sec.sticky.selector}\` uses \`position: ${sec.sticky.position}; top: ${sec.sticky.topPx}px\` (${sec.sticky.viewportBounds.width}×${sec.sticky.viewportBounds.height}px pinned viewport).`
-        );
-      }
-      if (sec.marginTopPx < -10) {
-        layeringNotes.push(`Overlaps previous section via \`margin-top: ${sec.marginTopPx}px\` and \`z-index: ${sec.zIndex}\` (stacking curtain effect).`);
-      }
-
-      // Inspect direct & near-stage children for absolute overlays, alignment, cropping
-      const absLayers = [], flowLayers = [];
-      for (const c of stageEl.children) {
-        if (c.id === "cs-host") continue;
-        const ccs = getComputedStyle(c);
-        if (ccs.display === "none") continue;
-        const cb = relRect1x(c, stageEl);
-        const info = { el: c, sel: elSelector(c), cs: ccs, cb };
-        if (ccs.position === "absolute" || ccs.position === "fixed") absLayers.push(info);
-        else flowLayers.push(info);
-      }
-      if (absLayers.length && flowLayers.length) {
-        layeringNotes.push(
-          `Layered composition: ${absLayers.map(a => `\`${a.sel}\` (absolute, z:${a.cs.zIndex}, ${a.cb.width}×${a.cb.height}px)`).join(", ")} layered alongside flow container(s) ${flowLayers.map(f => `\`${f.sel}\` (pos:${f.cs.position}, z:${f.cs.zIndex})`).join(", ")}.`
-        );
-      }
-
-      // Check off-viewport / scroll-staged children inside section
-      const offStage = [];
-      for (const c of stageEl.querySelectorAll("article,div,section")) {
-        if (c.id === "cs-host") continue;
-        const ccs = getComputedStyle(c);
-        if (ccs.position !== "absolute") continue;
-        const rel = relRect1x(c, stageEl);
-        if (rel.y > stageRect.height - 10) {
-          offStage.push(`${elSelector(c)} starts at relY=${rel.y}px (below sticky stage)`);
-        } else if (rel.x > stageRect.width - 10) {
-          offStage.push(`${elSelector(c)} starts at relX=${rel.x}px (to right of stage)`);
-        }
-      }
-      if (offStage.length) {
-        compositionNotes.push(`Scroll-staged off-viewport elements at scroll=0: ${offStage.slice(0, 8).join("; ")}.`);
-      }
-
-      // Check cropped assets in this section
-      const secAssets = assetRecords.filter(a => a.sectionId === sec.sectionId);
-      for (const a of secAssets) {
-        if (a.croppedByParent) {
-          compositionNotes.push(`Asset ${a.assetId} (\`${a.elementLabel}\`, ${a.renderedSize}) extends beyond its \`overflow: hidden\` parent and is visually cropped.`);
-        }
-      }
-
-      const hTrack = scrollRes.horizontalTracks.find(h => h.sectionId === sec.sectionId) || null;
-      if (hTrack) {
-        compositionNotes.push(
-          `Horizontal scroll rail \`${hTrack.trackSelector}\`: ${hTrack.trackTotalWidth}px wide across ${hTrack.panelCount} panels (${hTrack.panelWidth}×${hTrack.panelHeight}px each) inside a ${hTrack.viewportWidth}px clipped viewport; vertical scroll drives horizontal translation (${hTrack.totalTranslateXPx}px).`
-        );
-      }
-
-      // Internal container description
-      let internalContainer = null;
-      if (sec.containerEl) {
-        const ccs = getComputedStyle(sec.containerEl);
-        const layoutParts = [`display: ${ccs.display}`];
-        if (ccs.display.includes("flex")) layoutParts.push(`direction: ${ccs.flexDirection}`, `justify: ${ccs.justifyContent}`, `align: ${ccs.alignItems}`, `wrap: ${ccs.flexWrap}`);
-        if (ccs.display.includes("grid")) layoutParts.push(`cols: ${ccs.gridTemplateColumns}`, `rows: ${ccs.gridTemplateRows}`);
-        if (num(ccs.gap) > 0) layoutParts.push(`gap: ${ccs.gap}`);
-        internalContainer = {
-          selector: elSelector(sec.containerEl),
-          bounds: relRect1x(sec.containerEl, sec.el),
-          maxWidth: ccs.maxWidth !== "none" ? ccs.maxWidth : undefined,
-          padding: [ccs.paddingTop, ccs.paddingRight, ccs.paddingBottom, ccs.paddingLeft].join(" "),
-          layoutModel: layoutParts.join(", ")
-        };
-      }
-
-      // Typography hierarchy in section
-      const typographyRoles = [];
-      const seenTypo = new Set();
-      for (const tEl of sec.el.querySelectorAll("h1,h2,h3,h4,p,a,button,span,strong,code,li")) {
-        if (tEl.closest("#cs-host") || !isActuallyVisible(tEl)) continue;
-        const tcs = getComputedStyle(tEl);
-        if (tcs.display === "none" || tcs.visibility === "hidden") continue;
-        const ownTxt = [...tEl.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).map(n => tidy(n.data)).join(" ");
-        const txt = ownTxt || (tEl.children.length === 0 ? tidy(tEl.textContent) : "");
-        if (!txt) continue;
-        const tag = tEl.tagName.toLowerCase();
-        const role = /^h1$/.test(tag) ? "main-heading" : /^h[2-4]$/.test(tag) ? "section-heading"
-          : tag === "a" || tag === "button" ? "interactive-label"
-          : tag === "p" ? "paragraph" : "supporting-label";
-        const fs = r2(num(tcs.fontSize));
-        const key = `${role}|${fs}|${tcs.fontWeight}|${normColor(tcs.color)}`;
-        if (seenTypo.has(key) || typographyRoles.length >= 16) continue;
-        seenTypo.add(key);
-        typographyRoles.push({
-          role,
-          sample: txt.slice(0, 64),
-          font: (tcs.fontFamily || "").split(",")[0].replace(/["']/g, "").trim(),
-          sizePx: fs,
-          weight: String(tcs.fontWeight),
-          lineHeight: tcs.lineHeight,
-          letterSpacing: tcs.letterSpacing,
-          color: normColor(tcs.color) || tcs.color,
-          align: tcs.textAlign
-        });
-      }
-
-      // Build clean per-section element tree (parent-relative coords, collapsing pure unstyled single-child wrappers)
-      const elementTree = [];
-      const MAX_SEC_LINES = 140;
-      const emitTree = (el, parentEl, depth) => {
-        if (elementTree.length >= MAX_SEC_LINES || depth > 14 || !el || el.nodeType !== 1 || el.id === "cs-host") return;
-        const t = el.tagName.toLowerCase();
-        if (SKIP.has(el.tagName.toUpperCase())) return;
-        const cs = getComputedStyle(el);
-        if (cs.display === "none" || cs.visibility === "hidden") return;
-        const rb = relRect1x(el, parentEl);
-        if (rb.width < 0.5 && rb.height < 0.5 && cs.display !== "contents") return;
-
-        const bg = normColor(cs.backgroundColor);
-        const bgGrad = cs.backgroundImage && cs.backgroundImage !== "none" ? normColorsInCss(cs.backgroundImage, cs.color) : "";
-        const hasBd = num(cs.borderTopWidth) > 0 || num(cs.borderBottomWidth) > 0;
-        const blurFx = (cs.backdropFilter || cs.webkitBackdropFilter || "none") !== "none" ? (cs.backdropFilter || cs.webkitBackdropFilter) : "";
-        const isPos = cs.position !== "static";
-        const isFlexGrid = /flex|grid/.test(cs.display);
-        const isStyled = !!(bg || bgGrad || hasBd || blurFx || cs.boxShadow !== "none" || cs.transform !== "none" || parseFloat(cs.opacity) < 0.99 || el.id || isPos || isFlexGrid);
-        const kids = [...el.children].filter(k => k.id !== "cs-host" && !SKIP.has(k.tagName.toUpperCase()) && getComputedStyle(k).display !== "none");
-        const ownTxt = [...el.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).map(n => tidy(n.data)).join(" ");
-
-        // Collapse pure unstyled wrapper div with 1 child and no own text
-        if (depth > 0 && t === "div" && !isStyled && kids.length === 1 && !ownTxt) {
-          emitTree(kids[0], parentEl, depth);
-          return;
-        }
-
-        const pad = "  ".repeat(depth);
-        const parts = [`rel:(${rb.x},${rb.y})`, `size:${rb.width}x${rb.height}`];
-        if (cs.position !== "static") parts.push(`pos:${cs.position}`);
-        if (cs.zIndex !== "auto") parts.push(`z:${cs.zIndex}`);
-        if (cs.display !== "block") parts.push(`display:${cs.display}`);
-        if (cs.display.includes("flex") && cs.flexDirection !== "row") parts.push(`dir:${cs.flexDirection}`);
-        if (cs.display.includes("grid") && cs.gridTemplateColumns !== "none") parts.push(`cols:${cs.gridTemplateColumns}`);
-        if (num(cs.gap) > 0) parts.push(`gap:${cs.gap}`);
-        if (bg) parts.push(`bg:${bg}`);
-        if (bgGrad) parts.push(`bgImg:${bgGrad.slice(0, 120)}`);
-        if (hasBd) parts.push(`border:${cs.borderTopWidth} ${normColor(cs.borderTopColor) || cs.borderTopColor}`);
-        if (cs.borderRadius !== "0px") parts.push(`r:${cs.borderRadius}`);
-        if (blurFx) parts.push(`blur:${blurFx}`);
-        if (cs.mixBlendMode !== "normal") parts.push(`blend:${cs.mixBlendMode}`);
-        if (parseFloat(cs.opacity) < 0.99) parts.push(`op:${r2(parseFloat(cs.opacity))}`);
-        if (cs.transform !== "none") parts.push(`tr:${cs.transform}`);
-        const href = el.getAttribute("href");
-        if (href) parts.push(`href:${JSON.stringify(href)}`);
-
-        const assetId = seenAssetEl.get(el);
-        if (assetId) parts.push(`asset:${assetId}`);
-        if (ownTxt) parts.push(`text:${JSON.stringify(ownTxt.slice(0, 110))} (${r2(num(cs.fontSize))}px w${cs.fontWeight} ${normColor(cs.color) || cs.color})`);
-        else if (!kids.length && tidy(el.textContent)) parts.push(`text:${JSON.stringify(tidy(el.textContent).slice(0, 110))}`);
-
-        elementTree.push(`${pad}- ${elSelector(el)}: { ${parts.join(", ")} }`);
-        for (const k of kids) {
-          if (elementTree.length >= MAX_SEC_LINES) { elementTree.push(`${pad}  # ... additional child nodes omitted at ${MAX_SEC_LINES}-line section cap`); break; }
-          emitTree(k, el, depth + 1);
-        }
-      };
-      emitTree(sec.el, sec.el.parentElement || document.body, 0);
-
-      const secAnims = allAnims.filter(a => a.sectionId === sec.sectionId);
-      const secInts = interactionInfo.items.filter(i => i.sectionId === sec.sectionId);
-      const semanticRole = sec.isTopNav ? "navbar" : sec.isFooter ? "footer"
-        : hTrack ? "horizontal-scroll-section"
-        : secAnims.length >= 2 && sec.sticky ? "scroll-animated-sticky-section"
-        : sec.order === 2 && sec.el.querySelector("h1") ? "hero"
-        : "content-section";
-
-      const confidenceNotes = [
-        "Section geometry, computed styles, and text hierarchy: [Observed]",
-        secAnims.length ? `Scroll/runtime animations (${secAnims.length} detected): [Observed]` : "No runtime animations observed in this section: [Observed]",
-        cssInfo.blockedStylesheets.length ? `Cross-origin stylesheets blocked (${cssInfo.blockedStylesheets.length}); CSS rules from accessible sheets: [Inspected]` : "All page stylesheets accessible: [Inspected]"
-      ];
-
-      return {
-        sectionId: sec.sectionId,
-        order: sec.order,
-        tag: sec.tag,
-        domId: sec.domId || undefined,
-        className: sec.className || undefined,
-        role: sec.role || undefined,
-        title: sec.title,
-        semanticRole,
-        docBounds: sec.docBounds,
-        marginTopPx: sec.marginTopPx,
-        marginBottomPx: sec.marginBottomPx,
-        zIndex: sec.zIndex,
-        overflow: sec.overflow,
-        background: sec.background,
-        sticky: sec.sticky,
-        internalContainer,
-        horizontalTrack: hTrack,
-        compositionNotes,
-        layeringNotes,
-        typographyRoles,
-        elementTree,
-        assetIds: secAssets.map(a => a.assetId),
-        animationIds: secAnims.map(a => a.id),
-        interactionIds: secInts.map(i => i.id),
-        confidenceNotes
-      };
-    });
-
-    const limitations = [
-      "Tampermonkey userscript sandbox cannot capture full-page raster PNG screenshots (`captureVisibleTab` requires browser extension or headless CDP); visual pixel diffing requires external screenshot capture.",
-      "Responsive breakpoints are [Inspected] from CSSOM `@media` rules rather than live-rendered at resized tablet/mobile viewports; live mobile layout remains [Untested] unless re-scanned at mobile viewport."
-    ];
-    if (cssInfo.blockedStylesheets.length) {
-      limitations.push(`${cssInfo.blockedStylesheets.length} cross-origin stylesheet(s) blocked CSSOM inspection (${cssInfo.blockedStylesheets.join(", ")}).`);
-    }
-
-    return {
-      scannerVersion: SCANNER,
-      capturedAt: new Date().toISOString(),
-      viewport: { width: innerWidth, height: innerHeight, devicePixelRatio: S },
-      documentSize: { width: Math.round(cap.root.bounds.width / S), height: Math.round(cap.root.bounds.height / S) },
-      frameworks: envInfo.frameworks,
-      fonts: envInfo.fonts,
-      cssVariables: cssInfo.cssVariables,
-      keyframes: cssInfo.keyframes,
-      breakpoints: cssInfo.breakpoints,
-      coverage: {
-        totalStylesheets: cssInfo.totalStylesheets,
-        accessibleStylesheets: cssInfo.accessibleStylesheets,
-        blockedStylesheets: cssInfo.blockedStylesheets,
-        scrollCheckpointsSampled: scrollRes.sampleCount,
-        probedInteractions: interactionInfo.probedCount,
-        visualScreenshotsAvailable: false,
-        limitations
+    const bcs = getComputedStyle(body);
+    const hcs = getComputedStyle(document.documentElement);
+    const documentNode = {
+      id: "document-root",
+      type: "container",
+      tag: "html",
+      name: document.title || "Website page",
+      bounds: { x: 0, y: 0, width: P(stab.layoutWidth), height: P(stab.layoutHeight) },
+      text: "",
+      asset: null,
+      style: {
+        display: "block",
+        position: "static",
+        backgroundColor: normColor(bcs.backgroundColor) || normColor(hcs.backgroundColor) || "rgb(255, 255, 255)",
+        backgroundLayers: [],
+        opacity: 1,
+        clip: true
       },
-      sections,
-      animations: allAnims,
-      interactions: interactionInfo.items,
-      assets: assetRecords
+      children: bodyChildren
+    };
+    let seq = 0;
+    const stats = { elements: 0, text: 0, images: 0, svg: 0 };
+    (function walkAssign(n) {
+      if (!n.id) n.id = n === documentNode ? "document-root" : `node-${++seq}`;
+      stats.elements++;
+      if (n.type === "text") stats.text++;
+      if (n.type === "image" || n.type === "video" || n.type === "canvas") stats.images++;
+      if (n.type === "svg") stats.svg++;
+      for (const c of n.children || []) walkAssign(c);
+    })(documentNode);
+    const deviationsOver1Px = [];
+    for (const chk of nodeRectChecks) {
+      if (!chk.el.isConnected) continue;
+      const liveR = chk.el.getBoundingClientRect();
+      const liveDocX = liveR.left + window.scrollX;
+      const liveDocY = liveR.top + window.scrollY;
+      const dx = r2(chk.docX - liveDocX);
+      const dy = r2(chk.docY - liveDocY);
+      const dw = r2(chk.w - liveR.width);
+      const dh = r2(chk.h - liveR.height);
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+        deviationsOver1Px.push({ nodeId: chk.nodeIdRef.id, name: chk.name, dx, dy, dw, dh });
+      }
+    }
+    const missingFonts = [];
+    try {
+      for (const f of document.fonts) {
+        if (f.status !== "loaded") {
+          missingFonts.push({ family: String(f.family).replace(/["']/g, ""), weight: String(f.weight), style: String(f.style), status: f.status });
+        }
+      }
+    } catch {
+    }
+    const fonts = [...fontKeys].map((s) => {
+      const [family, weight, style] = s.split("|");
+      return { family, weight, style };
+    });
+    return {
+      documentNode,
+      assetUrls,
+      fonts,
+      stats,
+      report: {
+        generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+        url: location.href,
+        layoutWidth: stab.layoutWidth,
+        dpr: S,
+        scrollbarWidth: stab.scrollbarWidth,
+        totalNodes: stats.elements,
+        missingFonts: missingFonts.slice(0, 30),
+        closedShadowRoots,
+        crossOriginIframes,
+        deviationsOver1Px: deviationsOver1Px.slice(0, 100),
+        warnings
+      }
     };
   }
+  var init_captureTree = __esm({
+    "src/userscript/dom/captureTree.ts"() {
+      "use strict";
+      init_utils();
+    }
+  });
 
-  /* ───────────────────────── main scan ───────────────────────── */
-  async function scan() {
-    if (busy) return;
-    busy = true; cancelled = false; result = null;
-    $("scan").textContent = "■ Stop scan"; $("scan").classList.add("stop");
-    $("download").disabled = $("copy").disabled = $("aispec").disabled = true;
-    S = window.devicePixelRatio || 1;
-    assetUrls.clear(); harvestCtx = newCtx(HARVEST_NODES);
-    const origScroll = new Map(), entries = [], restoreFns = [];
-    const htmlStyle = document.documentElement.style.scrollBehavior;
-    const bodyStyle = document.body ? document.body.style.scrollBehavior : "";
-    document.documentElement.style.scrollBehavior = "auto";
-    if (document.body) document.body.style.scrollBehavior = "auto";
-    const embed = $("embed").checked;
-    const allowGmProxy = $("gmproxy").checked;
-    const doScroll = $("autoscroll") ? $("autoscroll").checked : captureMode !== "viewport";
-    const viewOnly = !doScroll;
+  // src/userscript/dom/htmlSerializer.ts
+  function isBannerOrWidget(el) {
+    if (el.id === "cs-host") return false;
     try {
-      progress(1, "Preparing", "Waiting for preloader, fonts and lazy images…");
-      await waitPreloader();
-      document.querySelectorAll('img[loading="lazy"],iframe[loading="lazy"]').forEach(n => { n.loading = "eager"; });
-      document.querySelectorAll("img[data-src],img[data-lazy-src]").forEach(img => { if (!img.currentSrc && !img.getAttribute("src")) img.src = img.dataset.src || img.dataset.lazySrc; });
-      document.querySelectorAll("source[data-srcset]").forEach(s => { if (!s.getAttribute("srcset")) s.srcset = s.dataset.srcset; });
-      try { await Promise.race([document.fonts.ready, sleep(2000)]); } catch (_) {}
-
-      const envInfo = inspectEnvironment();
-      const cssInfo = inspectStyleSheets();
-      const sectionsMeta = discoverSections();
-      const scrollProbe = createScrollProbe(sectionsMeta);
-
-      const win = { el: scrollEl(), isWin: true, v: true, h: false, harvest: null };
-      entries.push(win);
-      if (!viewOnly) {
-        await scrollEntry(win, "Page", 2, 30, origScroll, scrollProbe.checkpoints, y => scrollProbe.sample(y));
-        scrollProbe.sampleReturnToZero();
-        const done = new Set();
-        for (let round = 0; round < 3; round++) {
-          const found = findScrollers(done);
-          if (!found.length) break;
-          for (let i = 0; i < found.length; i++) {
-            const en = found[i]; done.add(en.el); entries.push(en);
-            const a = 30 + round * 10 + (i / found.length) * 10, b = a + 10 / found.length;
-            await scrollEntry(en, `Scroll area ${entries.length - 1}`, a, b, origScroll);
+      if (el.matches(BANNER_SELECTOR)) {
+        const cs = getComputedStyle(el);
+        if (cs.position === "fixed" || cs.position === "sticky" || /cookie|consent|gdpr|chat/i.test(`${el.id} ${el.className}`)) {
+          return true;
+        }
+      }
+    } catch {
+    }
+    return false;
+  }
+  function inlineSvgUses(svgClone, sourceDoc) {
+    const uses = Array.from(svgClone.querySelectorAll("use"));
+    for (const u of uses) {
+      const href = u.getAttribute("href") || u.getAttribute("xlink:href") || "";
+      if (!href.startsWith("#")) continue;
+      const id = href.slice(1);
+      let sym = null;
+      try {
+        sym = svgClone.querySelector(`[id="${CSS.escape(id)}"]`) || sourceDoc.getElementById(id);
+      } catch {
+        sym = null;
+      }
+      if (!sym) continue;
+      const g = sourceDoc.createElementNS("http://www.w3.org/2000/svg", "g");
+      for (const child of Array.from(sym.children)) {
+        g.appendChild(child.cloneNode(true));
+      }
+      u.replaceWith(g);
+    }
+  }
+  function serializeStabilizedHtml(assets, opts) {
+    const warnings = [];
+    let canvasCount = 0;
+    let closedShadowRoots = 0;
+    let crossOriginIframes = 0;
+    let removedBannersCount = 0;
+    const clonedRoot = document.documentElement.cloneNode(true);
+    clonedRoot.querySelector("#cs-host")?.remove();
+    const liveAll = Array.from(document.documentElement.querySelectorAll("*"));
+    const cloneAll = Array.from(clonedRoot.querySelectorAll("*"));
+    const len = Math.min(liveAll.length, cloneAll.length);
+    for (let i = 0; i < len; i++) {
+      const liveEl = liveAll[i];
+      const cloneEl = cloneAll[i];
+      if (!liveEl || !cloneEl || liveEl.id === "cs-host") continue;
+      if (liveEl.tagName === "CANVAS") {
+        canvasCount++;
+        try {
+          const dataUrl = liveEl.toDataURL("image/png");
+          if (dataUrl && dataUrl.length > 100) {
+            const img = document.createElement("img");
+            img.src = dataUrl;
+            img.alt = liveEl.getAttribute("aria-label") || "Canvas visual snapshot";
+            img.setAttribute("data-cs-canvas-poster", "true");
+            if (liveEl.className) img.className = liveEl.className;
+            const cs = getComputedStyle(liveEl);
+            img.style.cssText = cloneEl.getAttribute("style") || "";
+            img.style.width = cs.width;
+            img.style.height = cs.height;
+            cloneEl.replaceWith(img);
+            continue;
+          }
+        } catch {
+          warnings.push("Tainted WebGL/2D canvas could not be rasterized to PNG poster.");
+        }
+      }
+      if (liveEl.tagName === "IFRAME") {
+        try {
+          const doc = liveEl.contentDocument;
+          if (doc && doc.body) {
+            cloneEl.setAttribute("srcdoc", `<!doctype html>${doc.documentElement.outerHTML}`);
+            cloneEl.removeAttribute("src");
+          }
+        } catch {
+          crossOriginIframes++;
+          const src = liveEl.src;
+          if (src) cloneEl.setAttribute("src", resolveUrl(src));
+        }
+      }
+      const sr = liveEl.shadowRoot;
+      if (sr && sr.mode === "open") {
+        const tpl = document.createElement("template");
+        tpl.setAttribute("shadowrootmode", "open");
+        tpl.innerHTML = sr.innerHTML;
+        cloneEl.prepend(tpl);
+      } else if (liveEl.tagName.includes("-") && !sr) {
+        closedShadowRoots++;
+      }
+    }
+    const head = clonedRoot.querySelector("head") || clonedRoot.insertBefore(document.createElement("head"), clonedRoot.firstChild);
+    clonedRoot.querySelectorAll('link[rel="stylesheet"], style').forEach((n) => n.remove());
+    if (opts.removeTrackersAndBanners) {
+      clonedRoot.querySelectorAll("noscript").forEach((n) => n.remove());
+    }
+    clonedRoot.querySelectorAll("link[href]").forEach((link) => {
+      const rel = (link.getAttribute("rel") || "").toLowerCase();
+      const href = link.getAttribute("href");
+      if (!href) return;
+      if (/\b(icon|apple-touch-icon|mask-icon|preload|prefetch)\b/.test(rel)) {
+        link.setAttribute("href", assets.rewriteUrl(href, opts.assetMode));
+        link.removeAttribute("integrity");
+        link.removeAttribute("crossorigin");
+      } else {
+        link.setAttribute("href", resolveUrl(href));
+      }
+    });
+    head.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]').forEach((m) => {
+      const c = m.getAttribute("content");
+      if (c) m.setAttribute("content", assets.rewriteUrl(c, opts.assetMode));
+    });
+    for (const gf of opts.googleFontLinks) {
+      const l = document.createElement("link");
+      l.rel = "stylesheet";
+      l.href = gf;
+      head.appendChild(l);
+    }
+    if (opts.inlineCssText !== void 0) {
+      const st = document.createElement("style");
+      st.textContent = opts.inlineCssText;
+      head.appendChild(st);
+    } else {
+      const cssLink = document.createElement("link");
+      cssLink.rel = "stylesheet";
+      cssLink.href = "styles.css";
+      head.appendChild(cssLink);
+    }
+    clonedRoot.querySelectorAll("script").forEach((s) => {
+      const src = s.getAttribute("src") || "";
+      const txt = s.textContent || "";
+      if (opts.mode === "static") {
+        s.remove();
+        return;
+      }
+      if (opts.removeTrackersAndBanners && TRACKER_SCRIPT_RE.test(src + " " + txt)) {
+        s.remove();
+        return;
+      }
+      if (s.id === "__NEXT_DATA__" || FRAMEWORK_SCRIPT_RE.test(src)) {
+        if (txt.includes("serviceWorker")) {
+          s.textContent = txt.replace(/navigator\.serviceWorker\.register\([^)]*\)/g, "Promise.resolve()");
+        }
+      }
+      if (src) {
+        s.setAttribute("src", resolveUrl(src));
+        s.removeAttribute("integrity");
+        s.removeAttribute("crossorigin");
+      }
+    });
+    for (const el of Array.from(clonedRoot.querySelectorAll("*"))) {
+      if (opts.removeTrackersAndBanners) {
+        if (isBannerOrWidget(el)) {
+          el.remove();
+          removedBannersCount++;
+          continue;
+        }
+        if (el.tagName === "IMG") {
+          const r = el.getBoundingClientRect();
+          const src = el.getAttribute("src") || "";
+          if (r.width <= 2 && r.height <= 2 && TRACKER_SCRIPT_RE.test(src)) {
+            el.remove();
+            continue;
           }
         }
       }
-      checkCancel();
-      progress(58, "Loading assets", "Waiting for images and fonts…");
-      await waitAssets();
-      if (!viewOnly) {
-        for (const en of entries) goto(en, 0, 0);
-        await waitRaf2();
-        await sleep(160);
+      for (const attr of Array.from(el.attributes)) {
+        if (FRAMEWORK_ATTR_RE.test(attr.name)) {
+          el.removeAttribute(attr.name);
+        } else if (opts.mode === "static" && /^on[a-z]+$/i.test(attr.name)) {
+          el.removeAttribute(attr.name);
+        } else if (!opts.usedDataVAttrs && /^data-v-/i.test(attr.name)) {
+          el.removeAttribute(attr.name);
+        }
       }
-
-      progress(62, "Analyzing design", "Reading layout, colors, text lines, gradients, SVGs and geometry…");
-      await sleep(30);
-      const harvests = viewOnly ? [] : entries.map(e => e.harvest).filter(Boolean);
-      const cap = await makeCapture(entries, harvests, restoreFns);
-      restoreFns.forEach(f => { try { f(); } catch (_) {} }); restoreFns.length = 0;
-      hideHost(false);
-      checkCancel();
-
-      progress(72, "Probing behavior", "Inspecting canvas animations, section composition & interactions…");
-      const canvasAnims = await probeCanvasAnimations(sectionsMeta);
-      const scrollRes = scrollProbe.finalize();
-      scrollRes.animations.push(...canvasAnims);
-      const analysis = buildSiteAnalysis(sectionsMeta, envInfo, cssInfo, scrollRes, { items: [], probedCount: 0 }, cap);
-      const interactionInfo = await probeInteractions(sectionsMeta, cssInfo);
-      analysis.interactions = interactionInfo.items;
-      analysis.coverage.probedInteractions = interactionInfo.probedCount;
-      for (const sec of analysis.sections) {
-        sec.interactionIds = interactionInfo.items.filter(i => i.sectionId === sec.sectionId).map(i => i.id);
+      if (el.tagName === "IMG") {
+        const lazySrc = el.getAttribute("data-src") || el.getAttribute("data-lazy-src") || el.getAttribute("src") || "";
+        if (lazySrc) el.setAttribute("src", assets.rewriteUrl(lazySrc, opts.assetMode));
+        el.removeAttribute("loading");
+        el.removeAttribute("data-src");
+        el.removeAttribute("data-lazy-src");
+        el.removeAttribute("decoding");
+        const ss = el.getAttribute("srcset") || el.getAttribute("data-srcset");
+        if (ss) {
+          const rewrittenSs = ss.split(",").map((part) => {
+            const p = part.trim().split(/\s+/);
+            if (!p[0]) return "";
+            return [assets.rewriteUrl(p[0], opts.assetMode), p[1]].filter(Boolean).join(" ");
+          }).filter(Boolean).join(", ");
+          el.setAttribute("srcset", rewrittenSs);
+          el.removeAttribute("data-srcset");
+        }
+      } else if (el.tagName === "SOURCE") {
+        const ss = el.getAttribute("srcset") || el.getAttribute("data-srcset");
+        if (ss) {
+          const rewrittenSs = ss.split(",").map((part) => {
+            const p = part.trim().split(/\s+/);
+            if (!p[0]) return "";
+            return [assets.rewriteUrl(p[0], opts.assetMode), p[1]].filter(Boolean).join(" ");
+          }).filter(Boolean).join(", ");
+          el.setAttribute("srcset", rewrittenSs);
+          el.removeAttribute("data-srcset");
+        }
+        const src = el.getAttribute("src");
+        if (src) el.setAttribute("src", assets.rewriteUrl(src, opts.assetMode));
+      } else if (el.tagName === "VIDEO") {
+        const poster = el.getAttribute("poster");
+        if (poster) el.setAttribute("poster", assets.rewriteUrl(poster, opts.assetMode));
+        const src = el.getAttribute("src");
+        if (src) el.setAttribute("src", assets.rewriteUrl(src, opts.assetMode));
+      } else if (el.tagName === "A") {
+        const href = el.getAttribute("href");
+        if (href && !href.startsWith("#") && !/^(?:mailto|tel|javascript):/i.test(href)) {
+          el.setAttribute("href", resolveUrl(href));
+        }
+      } else if (el.tagName.toLowerCase() === "svg") {
+        inlineSvgUses(el, document);
       }
-
-      progress(80, "Embedding images", `${assetUrls.size} image(s) queued (no-popup CORS mode)…`);
-      const assets = embed ? await inlineAssets(assetUrls, allowGmProxy) : {};
-      const failed = Object.values(assets).filter(a => a.error).length;
-      const fonts = [...new Set([...cap.ctx.fonts, ...harvestCtx.fonts])].map(s => { const [family, weight, style] = s.split("|"); return { family, weight, style }; });
-
-      result = {
-        format: FORMAT, version: VERSION,
-        source: { url: location.href, origin: location.origin, title: document.title, language: document.documentElement.lang || null,
-          userAgent: navigator.userAgent, capturedAt: new Date().toISOString(), viewport: { width: innerWidth, height: innerHeight } },
-        canvas: { width: cap.root.bounds.width, height: cap.root.bounds.height, devicePixelRatio: S, unit: "px" },
-        metadata: { captureMode: "full-page-deep", scannerVersion: SCANNER, elementCount: cap.stats.elements, textCount: cap.stats.text,
-          imageCount: cap.stats.images, svgCount: cap.stats.svg, scrollAreas: entries.length - 1, virtualRowsRecovered: cap.recovered,
-          nodeLimitReached: cap.ctx.seen >= MAX_NODES, imagesEmbedded: embed, imageFailures: failed, fonts,
-          notes: "Lengths are CSS px multiplied by canvas.devicePixelRatio. Child bounds are relative to the parent node. Image URLs in asset.url and style.backgroundLayers[].url are keys into the top-level `assets` map (data URIs)." },
-        assets, analysis, document: cap.root
-      };
-      $("s-el").textContent = cap.stats.elements.toLocaleString(); $("s-tx").textContent = cap.stats.text.toLocaleString();
-      $("s-im").textContent = cap.stats.images.toLocaleString(); $("s-sv").textContent = cap.stats.svg.toLocaleString();
-      busy = false;
-      progress(100, "Scan complete", `${Math.round(cap.root.bounds.height / S)}px tall · ${analysis.sections.length} sections · ${analysis.animations.length} animations · ${analysis.assets.length} assets`);
-      $("download").disabled = $("copy").disabled = $("aispec").disabled = false;
-    } catch (e) {
-      busy = false;
-      if (e instanceof Cancel) progress(0, "Scan stopped", "Nothing was exported.");
-      else { console.error("[Component Shelf Capture]", e); progress(0, "Scan failed", (e && e.message) || "Unexpected scan error."); }
-    } finally {
-      restoreFns.forEach(f => { try { f(); } catch (_) {} });
-      hideHost(false);
-      for (const en of entries) { const o = origScroll.get(en.el); if (o) goto(en, o.x, o.y); }
-      document.documentElement.style.scrollBehavior = htmlStyle;
-      if (document.body) document.body.style.scrollBehavior = bodyStyle;
-      busy = false; harvestCtx = null;
-      $("scan").textContent = captureMode === "viewport" ? "Capture Visible Viewport" : "Scroll & Snap Whole Site"; $("scan").classList.remove("stop"); $("dot").classList.remove("on");
+      const stAttr = el.getAttribute("style");
+      if (stAttr && stAttr.includes("url(")) {
+        el.setAttribute(
+          "style",
+          stAttr.replace(/url\(\s*(['"]?)(.*?)\1\s*\)/gi, (full, _q, u) => {
+            if (!u || u.startsWith("#") || u.startsWith("data:")) return full;
+            return `url("${assets.rewriteUrl(u, opts.assetMode)}")`;
+          })
+        );
+      }
     }
+    const body = clonedRoot.querySelector("body") || clonedRoot.appendChild(document.createElement("body"));
+    if (opts.inlineJsText !== void 0) {
+      const sc = document.createElement("script");
+      sc.textContent = opts.inlineJsText;
+      body.appendChild(sc);
+    } else {
+      const sc = document.createElement("script");
+      sc.defer = true;
+      sc.src = "script.js";
+      body.appendChild(sc);
+    }
+    if (!head.querySelector("meta[charset]")) {
+      const mc = document.createElement("meta");
+      mc.setAttribute("charset", "utf-8");
+      head.prepend(mc);
+    }
+    if (!head.querySelector('meta[name="viewport"]')) {
+      const mv = document.createElement("meta");
+      mv.setAttribute("name", "viewport");
+      mv.setAttribute("content", "width=device-width, initial-scale=1");
+      head.appendChild(mv);
+    }
+    return {
+      html: `<!doctype html>
+${clonedRoot.outerHTML}`,
+      canvasCount,
+      closedShadowRoots,
+      crossOriginIframes,
+      removedBannersCount,
+      warnings
+    };
   }
+  var FRAMEWORK_ATTR_RE, TRACKER_SCRIPT_RE, FRAMEWORK_SCRIPT_RE, BANNER_SELECTOR;
+  var init_htmlSerializer = __esm({
+    "src/userscript/dom/htmlSerializer.ts"() {
+      "use strict";
+      init_utils();
+      FRAMEWORK_ATTR_RE = /^(?:data-reactroot|data-reactid|data-nextjs-[\w-]+|ng-[\w-]+|_ngcontent-[\w-]+|_nghost-[\w-]+|data-svelte-h)$/i;
+      TRACKER_SCRIPT_RE = /(?:googletagmanager|google-analytics|gtag|facebook\.net|connect\.facebook|hotjar|intercom|crisp\.chat|drift\.com|hubspot|segment\.com|mixpanel|amplitude|clarity\.ms|plausible|posthog)/i;
+      FRAMEWORK_SCRIPT_RE = /(?:_next\/static|__NEXT_DATA__|_nuxt\/|webpack|chunk-|react(?:\.production|\.dom)?|vue(?:\.runtime)?|svelte|angular|__NUXT__)/i;
+      BANNER_SELECTOR = '[id*="cookie" i],[class*="cookie" i],[id*="consent" i],[class*="consent" i],[aria-label*="cookie" i],[id*="intercom" i],[class*="intercom" i],[id*="crisp" i],[class*="promo-bar" i],[class*="announcement-bar" i]';
+    }
+  });
 
-  function buildAgentSpec(res) {
-    const scale = res.canvas && res.canvas.devicePixelRatio > 1 ? res.canvas.devicePixelRatio : 1;
-    const px = v => Math.round((v || 0) / scale);
-    const bgMap = new Map(), fgMap = new Map(), bdMap = new Map(), gradSet = new Set(), shadowSet = new Set(), radMap = new Map(), fontMap = new Map(), widthMap = new Map();
-    const bump = (m, k) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
-    const topK = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+  // src/userscript/export/packager.ts
+  async function crawlSameOriginPages(maxDepth, assets, checkCancel, log) {
+    if (maxDepth <= 0) return [];
+    const visited = /* @__PURE__ */ new Set([location.href.split("#")[0]]);
+    const queue = [];
+    const pages = [];
+    for (const a of document.querySelectorAll("a[href]")) {
+      const abs = resolveUrl(a.getAttribute("href"));
+      if (!abs) continue;
+      try {
+        const u = new URL(abs);
+        const clean = `${u.origin}${u.pathname}${u.search}`;
+        if (u.origin === location.origin && !visited.has(clean) && !/\.(pdf|zip|png|jpe?g|svg|webp)$/i.test(u.pathname)) {
+          visited.add(clean);
+          queue.push({ url: clean, depth: 1 });
+        }
+      } catch {
+      }
+    }
+    let idx = 0;
+    while (queue.length && pages.length < 10) {
+      checkCancel();
+      const item = queue.shift();
+      if (item.depth > maxDepth) continue;
+      try {
+        const { blob } = await gmFetchBlob(item.url, { timeoutMs: 12e3, retries: 1 });
+        const htmlText = await blob.text();
+        const u = new URL(item.url);
+        const slug = u.pathname.replace(/^\/|\/$/g, "").replace(/[^a-zA-Z0-9_-]+/g, "-") || `page-${++idx}`;
+        const rewritten = htmlText.replace(/(src|href)="([^"]+)"/gi, (m, attr, raw) => {
+          if (/^(#|mailto:|tel:|javascript:)/i.test(raw)) return m;
+          return `${attr}="${assets.rewriteUrl(raw, "local", item.url)}"`;
+        });
+        pages.push({ filename: `${slug}.html`, html: rewritten });
+      } catch (e) {
+        log.warn(`Crawl failed for ${item.url}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return pages;
+  }
+  async function packageSiteZip(opts) {
+    const { htmlRes, cssRes, animRes, fidelity, assets, selectedAssetIds, assetsOnly, includeAssetsInZip, crawlDepth, previewHtml, checkCancel, progress, log } = opts;
+    const extraPages = assetsOnly ? [] : await crawlSameOriginPages(crawlDepth, assets, checkCancel, log);
+    const allEntries = assets.getAllEntries();
+    let zipBlob = null;
+    let zipSizeMb = 0;
+    let sizeWarning = null;
+    if (typeof JSZip === "function") {
+      const zip = new JSZip();
+      if (assetsOnly) {
+        const chosen = allEntries.filter((e) => (!selectedAssetIds || selectedAssetIds.has(e.id)) && e.bytes);
+        for (const e of chosen) {
+          if (e.bytes && e.localPath) zip.file(e.localPath, e.bytes);
+        }
+      } else {
+        const siteFolder = zip.folder("site");
+        siteFolder.file("index.html", htmlRes.html);
+        siteFolder.file("styles.css", cssRes.cssText);
+        siteFolder.file("script.js", animRes.scriptJs);
+        siteFolder.file("animations.json", animRes.animationsJson);
+        siteFolder.file("fidelity-report.md", fidelity.markdown);
+        for (const ep of extraPages) siteFolder.file(ep.filename, ep.html);
+        if (includeAssetsInZip) {
+          for (const e of allEntries) {
+            if (e.bytes && e.localPath && e.status === "downloaded") {
+              siteFolder.file(e.localPath, e.bytes);
+            }
+          }
+        }
+      }
+      progress(90, "Bundling ZIP", "Compressing files with JSZip…");
+      zipBlob = await zip.generateAsync(
+        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } },
+        (meta) => {
+          progress(90 + Math.round(meta.percent * 0.09), "Bundling ZIP", `${Math.round(meta.percent)}% compressed`);
+        }
+      );
+      zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2));
+      if (zipSizeMb > 25) {
+        sizeWarning = `Large ZIP archive (${zipSizeMb} MB). Consider switching to "Code only (Remote URLs)" or deselecting large media.`;
+        log.warn(sizeWarning);
+      }
+    } else {
+      log.error("JSZip @require failed to load; ZIP download unavailable.");
+    }
+    return {
+      indexHtml: htmlRes.html,
+      stylesCss: cssRes.cssText,
+      scriptJs: animRes.scriptJs,
+      animationsJson: animRes.animationsJson,
+      fidelityReportMd: fidelity.markdown,
+      previewHtml,
+      assets: allEntries,
+      extraPages,
+      zipBlob,
+      zipSizeMb,
+      sizeWarning
+    };
+  }
+  var init_packager = __esm({
+    "src/userscript/export/packager.ts"() {
+      "use strict";
+      init_utils();
+    }
+  });
 
-    (function walk(n, d) {
-      const st = n.style || {}, w = px(n.bounds.width), h = px(n.bounds.height);
-      bump(bgMap, st.backgroundColor); bump(fgMap, st.fill || st.color); bump(bdMap, st.borderColor || (st.outline && st.outline.color));
-      if (Array.isArray(st.backgroundLayers)) st.backgroundLayers.forEach(l => { if (l.kind === "gradient" && l.value) gradSet.add(l.value); });
-      if (st.boxShadow) shadowSet.add(st.boxShadow);
-      if (Array.isArray(st.radii) && st.radii.some(r => r > 0)) bump(radMap, st.radii.map(r => px(r) + "px").join(" "));
-      if (n.type === "text" && n.text && n.text.trim()) bump(fontMap, `${st.fontFamily || "sans-serif"} · ${px(st.fontSize)}px · w${st.fontWeight || 400}`);
-      if (d <= 4 && n.type === "container" && w >= 480 && w < px(res.canvas.width) - 40 && h >= 40) bump(widthMap, w + "px");
-      (n.children || []).forEach(c => walk(c, d + 1));
-    })(res.document, 0);
+  // src/websiteCapture/styleMappers.ts
+  function parseCssColor(raw) {
+    if (typeof raw !== "string") return null;
+    const s = raw.trim().toLowerCase();
+    if (!s || s === "none" || s === "initial" || s === "inherit") return null;
+    if (NAMED_COLORS[s]) return NAMED_COLORS[s];
+    if (s.startsWith("#")) {
+      const hex = s.slice(1);
+      if (/^[0-9a-f]{3}$/.test(hex) || /^[0-9a-f]{4}$/.test(hex)) {
+        const r = parseInt(hex[0] + hex[0], 16) / 255;
+        const g = parseInt(hex[1] + hex[1], 16) / 255;
+        const b = parseInt(hex[2] + hex[2], 16) / 255;
+        const a = hex.length === 4 ? parseInt(hex[3] + hex[3], 16) / 255 : 1;
+        return { r, g, b, a };
+      }
+      if (/^[0-9a-f]{6}$/.test(hex) || /^[0-9a-f]{8}$/.test(hex)) {
+        const r = parseInt(hex.slice(0, 2), 16) / 255;
+        const g = parseInt(hex.slice(2, 4), 16) / 255;
+        const b = parseInt(hex.slice(4, 6), 16) / 255;
+        const a = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1;
+        return { r, g, b, a };
+      }
+      return null;
+    }
+    const rgbMatch = s.match(/^rgba?\(([^)]+)\)$/);
+    if (rgbMatch) {
+      const body = rgbMatch[1].replace(/\//g, " ").replace(/,/g, " ").trim();
+      const parts = body.split(/\s+/).filter(Boolean);
+      if (parts.length >= 3) {
+        const ch = (tok) => {
+          if (tok.endsWith("%")) return Math.max(0, Math.min(1, parseFloat(tok) / 100));
+          return Math.max(0, Math.min(255, parseFloat(tok))) / 255;
+        };
+        const r = ch(parts[0]);
+        const g = ch(parts[1]);
+        const b = ch(parts[2]);
+        let a = 1;
+        if (parts[3] !== void 0) {
+          a = parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+          if (!Number.isFinite(a)) a = 1;
+          a = Math.max(0, Math.min(1, a));
+        }
+        if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b, a };
+      }
+    }
+    const hslMatch = s.match(/^hsla?\(([^)]+)\)$/);
+    if (hslMatch) {
+      const body = hslMatch[1].replace(/\//g, " ").replace(/,/g, " ").trim();
+      const parts = body.split(/\s+/).filter(Boolean);
+      if (parts.length >= 3) {
+        let h = parseFloat(parts[0]);
+        if (parts[0].endsWith("rad")) h = h * 180 / Math.PI;
+        else if (parts[0].endsWith("turn")) h = h * 360;
+        h = (h % 360 + 360) % 360;
+        const sat = Math.max(0, Math.min(1, parseFloat(parts[1]) / 100));
+        const lig = Math.max(0, Math.min(1, parseFloat(parts[2]) / 100));
+        let a = 1;
+        if (parts[3] !== void 0) {
+          a = parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+          if (!Number.isFinite(a)) a = 1;
+          a = Math.max(0, Math.min(1, a));
+        }
+        if ([h, sat, lig].every((n) => Number.isFinite(n))) {
+          const c = (1 - Math.abs(2 * lig - 1)) * sat;
+          const x = c * (1 - Math.abs(h / 60 % 2 - 1));
+          const m = lig - c / 2;
+          let r1 = 0, g1 = 0, b1 = 0;
+          if (h < 60) {
+            r1 = c;
+            g1 = x;
+          } else if (h < 120) {
+            r1 = x;
+            g1 = c;
+          } else if (h < 180) {
+            g1 = c;
+            b1 = x;
+          } else if (h < 240) {
+            g1 = x;
+            b1 = c;
+          } else if (h < 300) {
+            r1 = x;
+            b1 = c;
+          } else {
+            r1 = c;
+            b1 = x;
+          }
+          return { r: r1 + m, g: g1 + m, b: b1 + m, a };
+        }
+      }
+    }
+    const srgbMatch = s.match(/^color\(\s*srgb\s+([^)]+)\)$/);
+    if (srgbMatch) {
+      const body = srgbMatch[1].replace(/\//g, " ").trim();
+      const parts = body.split(/\s+/).filter(Boolean);
+      if (parts.length >= 3) {
+        const ch = (tok) => tok.endsWith("%") ? Math.max(0, Math.min(1, parseFloat(tok) / 100)) : Math.max(0, Math.min(1, parseFloat(tok)));
+        const r = ch(parts[0]);
+        const g = ch(parts[1]);
+        const b = ch(parts[2]);
+        let a = 1;
+        if (parts[3] !== void 0) {
+          a = parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+          if (!Number.isFinite(a)) a = 1;
+          a = Math.max(0, Math.min(1, a));
+        }
+        if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b, a };
+      }
+    }
+    return null;
+  }
+  var NAMED_COLORS;
+  var init_styleMappers = __esm({
+    "src/websiteCapture/styleMappers.ts"() {
+      "use strict";
+      NAMED_COLORS = {
+        black: { r: 0, g: 0, b: 0, a: 1 },
+        white: { r: 1, g: 1, b: 1, a: 1 },
+        red: { r: 1, g: 0, b: 0, a: 1 },
+        green: { r: 0, g: 128 / 255, b: 0, a: 1 },
+        blue: { r: 0, g: 0, b: 1, a: 1 },
+        gray: { r: 128 / 255, g: 128 / 255, b: 128 / 255, a: 1 },
+        grey: { r: 128 / 255, g: 128 / 255, b: 128 / 255, a: 1 },
+        transparent: { r: 0, g: 0, b: 0, a: 0 }
+      };
+    }
+  });
 
-    const a = res.analysis;
-    const pageW = px(res.canvas.width), pageH = px(res.canvas.height);
-    const vp = res.source.viewport || { width: pageW, height: 900 };
-    const rootBg = (res.document.style && res.document.style.backgroundColor) || "#ffffff";
-    const out = [
-      `# Website Design & Behavioral Specification — ${res.source.title || "Captured Site"}`,
+  // src/websiteCapture/agentSpec.ts
+  function rgbToHex(r, g, b) {
+    const toHex = (v) => Math.max(0, Math.min(255, Math.round(v * 255))).toString(16).padStart(2, "0");
+    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+  }
+  function normalizeToHexOrCss(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    const c = parseCssColor(raw);
+    if (!c || c.a <= 0.01) return null;
+    if (c.a >= 0.99) return rgbToHex(c.r, c.g, c.b);
+    return `rgba(${Math.round(c.r * 255)}, ${Math.round(c.g * 255)}, ${Math.round(c.b * 255)}, ${Number(c.a.toFixed(2))})`;
+  }
+  function addCount(map, key, weight = 1) {
+    if (!key) return;
+    const clean = key.trim();
+    if (!clean) return;
+    map.set(clean, (map.get(clean) || 0) + weight);
+  }
+  function topEntries(map, limit = 10) {
+    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([value, count]) => ({ value, count }));
+  }
+  function sanitizeAssetRef(url, alt, w, h) {
+    if (!url) return `[media ${Math.round(w || 0)}x${Math.round(h || 0)}]`;
+    if (url.startsWith("data:")) {
+      const label = alt ? ` "${alt.slice(0, 40)}"` : "";
+      return `[embedded data URI${label}, ${Math.round(w || 0)}×${Math.round(h || 0)}px]`;
+    }
+    return url;
+  }
+  function collectText(n) {
+    if (n.type === "text" && n.text) return n.text.trim();
+    return (n.children || []).map(collectText).filter(Boolean).join(" ");
+  }
+  function findLegacySections(doc) {
+    const body = (doc.children || []).find((c) => c.tag === "body") || doc;
+    const out = [];
+    for (const child of body.children || []) {
+      if (child.tag === "main") {
+        for (const mc of child.children || []) out.push(mc);
+      } else {
+        out.push(child);
+      }
+    }
+    if (!out.length) return [doc];
+    return [...out].sort((a, b) => {
+      const aHead = a.tag === "header" || a.tag === "nav" || a.attrs?.role === "banner";
+      const bHead = b.tag === "header" || b.tag === "nav" || b.attrs?.role === "banner";
+      if (aHead !== bHead) return aHead ? -1 : 1;
+      const aFoot = a.tag === "footer" || a.attrs?.role === "contentinfo";
+      const bFoot = b.tag === "footer" || b.attrs?.role === "contentinfo";
+      if (aFoot !== bFoot) return aFoot ? 1 : -1;
+      return (a.bounds?.y || 0) - (b.bounds?.y || 0);
+    });
+  }
+  function generateAgentDesignSpec(payload) {
+    const rawDpr = payload.canvas.devicePixelRatio ?? 1;
+    const dpr = payload.version >= 2 && rawDpr > 1 ? rawDpr : 1;
+    const px = (n) => Math.round((n || 0) / dpr);
+    const bgColors = /* @__PURE__ */ new Map();
+    const textColors = /* @__PURE__ */ new Map();
+    const borderColors = /* @__PURE__ */ new Map();
+    const gradients = /* @__PURE__ */ new Map();
+    const shadows = /* @__PURE__ */ new Map();
+    const radii = /* @__PURE__ */ new Map();
+    const fontFamilies = /* @__PURE__ */ new Map();
+    const typeScale = /* @__PURE__ */ new Map();
+    const containerWidths = /* @__PURE__ */ new Map();
+    const legacyInteractions = [];
+    const legacyMedia = [];
+    function walk(node, depth) {
+      const st = node.style || {};
+      const w = px(node.bounds.width);
+      const h = px(node.bounds.height);
+      addCount(bgColors, normalizeToHexOrCss(st.backgroundColor));
+      addCount(textColors, normalizeToHexOrCss(st.fill || st.color));
+      addCount(borderColors, normalizeToHexOrCss(st.borderColor));
+      if (st.outline?.color) addCount(borderColors, normalizeToHexOrCss(st.outline.color));
+      if (Array.isArray(st.backgroundLayers)) {
+        for (const layer of st.backgroundLayers) {
+          if (layer.kind === "gradient" && layer.value) addCount(gradients, layer.value);
+        }
+      }
+      if (st.boxShadow) addCount(shadows, st.boxShadow);
+      if (Array.isArray(st.radii) && st.radii.some((r) => r > 0)) {
+        const rPx = st.radii.map((r) => `${px(r)}px`);
+        const allSame = rPx.every((x) => x === rPx[0]);
+        addCount(radii, allSame ? rPx[0] : rPx.join(" "));
+      } else if (st.borderRadius) {
+        const n = parseFloat(String(st.borderRadius));
+        if (Number.isFinite(n) && n > 0) addCount(radii, `${px(n)}px`);
+      }
+      if (node.type === "text" && node.text?.trim()) {
+        const fam = (st.fontFamily || "sans-serif").trim();
+        addCount(fontFamilies, fam);
+        const fs = Math.round((parseFloat(String(st.fontSize || 14)) || 14) / dpr);
+        const fw = String(st.fontWeight || "400");
+        const lh = st.lineHeight ? `${Math.round((parseFloat(String(st.lineHeight)) || fs * 1.4) / dpr)}px` : "normal";
+        addCount(typeScale, `${fam} · ${fs}px / ${lh} · w${fw}`);
+      }
+      if (depth <= 4 && node.type === "container" && w >= 480 && w < px(payload.canvas.width) - 40 && h >= 40) {
+        addCount(containerWidths, `${w}px`);
+      }
+      if (node.tag === "a" || node.tag === "button" || node.attrs?.role === "button") {
+        const label = collectText(node).slice(0, 70) || node.name || node.tag || "button";
+        legacyInteractions.push({
+          tag: node.tag || "a",
+          label,
+          href: node.attrs?.href,
+          x: px(node.bounds.x),
+          y: px(node.bounds.y),
+          w,
+          h
+        });
+      }
+      const imgAsset = node.asset && node.asset.kind === "image" ? node.asset : null;
+      if ((node.type === "image" || node.type === "video") && imgAsset?.url) {
+        legacyMedia.push({
+          kind: node.type,
+          src: sanitizeAssetRef(imgAsset.url, imgAsset.alt, w, h),
+          alt: (imgAsset.alt || node.name || "").slice(0, 60),
+          size: `${w}×${h}px`,
+          x: px(node.bounds.x),
+          y: px(node.bounds.y)
+        });
+      }
+      for (const c of node.children || []) walk(c, depth + 1);
+    }
+    walk(payload.document, 0);
+    const pageW = px(payload.canvas.width);
+    const pageH = px(payload.canvas.height);
+    const vp = payload.source.viewport || { width: pageW, height: 900 };
+    const rootBg = normalizeToHexOrCss(payload.document.style?.backgroundColor) || "#ffffff";
+    const a = payload.analysis;
+    const lines = [
+      `# Website Design & Behavioral Specification — ${payload.source.title || "Captured Site"}`,
       "",
       "> Complete reverse-engineered specification (layout, spatial composition, assets, typography, animations, scroll mechanics, interactions, and responsive rules) for AI coding agents.",
       "> **Coordinate Convention:** All measurements are in **1× CSS pixels**. Document coordinates `(docX, docY)` originate at the top-left of the document at `scrollY = 0`. Parent-relative coordinates `rel:(x,y)` originate at the element's parent top-left.",
       "",
       "## Part A — Website Overview",
-      `- **URL:** ${res.source.url} \`[Observed]\``,
-      `- **Title:** ${res.source.title || "Untitled"} \`[Observed]\``,
-      `- **Capture Timestamp:** ${res.source.capturedAt || new Date().toISOString()} \`[Observed]\``,
-      `- **Viewport:** ${vp.width}px × ${vp.height}px · **Device Pixel Ratio:** ${scale} \`[Observed]\``,
+      `- **URL:** ${payload.source.url} \`[Observed]\``,
+      `- **Title:** ${payload.source.title || "Untitled"} \`[Observed]\``,
+      `- **Capture Timestamp:** ${payload.source.capturedAt || "Unknown"} \`[Observed]\``,
+      `- **Viewport:** ${vp.width}px × ${vp.height}px · **Device Pixel Ratio:** ${dpr} \`[Observed]\``,
       `- **Full Document Dimensions (1× CSS):** ${pageW}px × ${pageH}px \`[Observed]\``,
       `- **Root Background:** \`${rootBg}\` \`[Observed]\``,
-      `- **Detected Stack / Libraries:** ${a ? a.frameworks.join(", ") : "Unknown (legacy capture)"} \`[Inspected]\``,
-      `- **Totals:** ${a ? a.sections.length : "Unknown"} top-level sections · ${res.metadata ? res.metadata.elementCount : 0} DOM nodes · ${a ? a.assets.length : (res.metadata ? res.metadata.imageCount : 0)} mapped assets · ${a ? a.animations.length : 0} animations · ${a ? a.interactions.length : 0} interactive controls \`[Observed]\``,
-      ...(a ? [
+      `- **Detected Stack / Libraries:** ${a ? a.frameworks.join(", ") : "Unknown (capture JSON has no live analysis block)"} \`[${a ? "Inspected" : "Unknown"}]\``,
+      `- **Totals:** ${a ? a.sections.length : findLegacySections(payload.document).length} sections · ${payload.metadata?.elementCount || 0} DOM nodes · ${a ? a.assets.length : legacyMedia.length} assets · ${a ? a.animations.length : 0} animations · ${a ? a.interactions.length : legacyInteractions.length} interactive controls \`[Observed]\``
+    ];
+    if (a) {
+      lines.push(
         `- **Inspection Coverage:** ${a.coverage.accessibleStylesheets}/${a.coverage.totalStylesheets} stylesheets inspected · ${a.coverage.scrollCheckpointsSampled} scroll checkpoints sampled · ${a.coverage.probedInteractions} safe interactive controls probed \`[Observed]\``,
-        "- **Known Limitations:**",
-        ...a.coverage.limitations.map(l => `  - ${l} \`[Unavailable/Untested]\``)
-      ] : ["- **Known Limitations:** Legacy JSON capture without live behavioral `analysis` payload; runtime scroll/animation/hover data is `Unknown`."]),
+        "- **Known Limitations:**"
+      );
+      a.coverage.limitations.forEach((lim) => lines.push(`  - ${lim} \`[Unavailable/Untested]\``));
+    } else {
+      lines.push(
+        "- **Known Limitations:** Legacy/minimal capture JSON without `analysis` telemetry; scroll-driven animations, hover states, and CSSOM `@media` breakpoints are `Unknown`."
+      );
+    }
+    lines.push(
       "",
       "## Part B — Global Design System",
       "### Colors & Surfaces",
-      `- **Backgrounds:** ${topK(bgMap, 10).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || `\`${rootBg}\``}`,
-      `- **Text / Ink:** ${topK(fgMap, 10).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || "default"}`,
-      `- **Borders / Outlines:** ${topK(bdMap, 8).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || "none"}`,
-      ...(gradSet.size ? ["- **Gradients:**", ...[...gradSet].slice(0, 8).map(g => `  - \`${g}\``)] : []),
-      ...(a && Object.keys(a.cssVariables).length ? [
-        "- **CSS Custom Properties (`:root`):**",
-        ...Object.entries(a.cssVariables).slice(0, 30).map(([k, v]) => `  - \`${k}: ${v}\``)
-      ] : []),
-      "",
-      "### Typography & Font Loading",
-      ...topK(fontMap, 12).map(([v, c]) => `- \`${v}\` (×${c})`),
-      ...(a && a.fonts.length ? [
-        "- **Font Loading Status (`document.fonts`):** " + a.fonts.slice(0, 12).map(f => `\`${f.family}\` w${f.weight} (${f.status})`).join(", ")
-      ] : []),
-      "",
-      "### Containers, Radii & Elevation",
-      `- **Container Widths:** ${topK(widthMap, 6).map(([v]) => `\`${v}\``).join(", ") || `\`${pageW}px\``}`,
-      `- **Border Radii:** ${topK(radMap, 8).map(([v]) => `\`${v}\``).join(", ") || "`0px`"}`,
-      ...(shadowSet.size ? ["- **Box Shadows:**", ...[...shadowSet].slice(0, 6).map(s => `  - \`${s}\``)] : [])
-    ];
-
+      `- **Surfaces / Backgrounds:** ${topEntries(bgColors, 10).map((e) => `\`${e.value}\` (×${e.count})`).join(", ") || `\`${rootBg}\``}`,
+      `- **Text / Ink:** ${topEntries(textColors, 10).map((e) => `\`${e.value}\` (×${e.count})`).join(", ") || "default"}`,
+      `- **Borders / Outlines:** ${topEntries(borderColors, 8).map((e) => `\`${e.value}\` (×${e.count})`).join(", ") || "none"}`
+    );
+    if (gradients.size > 0) {
+      lines.push("- **Gradients:**");
+      topEntries(gradients, 8).forEach((g) => lines.push(`  - \`${g.value}\``));
+    }
+    if (a && Object.keys(a.cssVariables).length > 0) {
+      lines.push("- **CSS Custom Properties (`:root`):**");
+      Object.entries(a.cssVariables).slice(0, 30).forEach(([k, v]) => lines.push(`  - \`${k}: ${v}\``));
+    }
+    lines.push("", "### Typography & Font Loading");
+    lines.push(`- **Font Families:** ${topEntries(fontFamilies, 6).map((f) => `\`${f.value}\` (×${f.count})`).join(", ") || "Inter"}`);
+    topEntries(typeScale, 12).forEach((t) => lines.push(`- \`${t.value}\` (×${t.count})`));
+    if (a && a.fonts.length > 0) {
+      lines.push(`- **Font Loading Status (\`document.fonts\`):** ${a.fonts.slice(0, 12).map((f) => `\`${f.family}\` w${f.weight} (${f.status})`).join(", ")}`);
+    }
+    lines.push("", "### Containers, Radii & Elevation");
+    lines.push(`- **Container Max-Widths:** ${topEntries(containerWidths, 6).map((c) => `\`${c.value}\``).join(", ") || `\`${pageW}px\``}`);
+    lines.push(`- **Border Radii:** ${topEntries(radii, 8).map((r) => `\`${r.value}\``).join(", ") || "`0px`"}`);
+    if (shadows.size > 0) {
+      lines.push("- **Shadows / Elevation:**");
+      topEntries(shadows, 6).forEach((s) => lines.push(`  - \`${s.value}\``));
+    }
     if (a) {
-      out.push("", "## Part C — Complete Page Structure (Visual Top-to-Bottom Order)");
-      out.push("| # | Section ID | Semantic Role | Title | Doc Y..End (1× px) | Size (W×H) | Sticky / Track |");
-      out.push("|---|---|---|---|---|---|---|");
+      lines.push("", "## Part C — Complete Page Structure (Visual Top-to-Bottom Order)");
+      lines.push("| # | Section ID | Semantic Role | Title | Doc Y..End (1× px) | Size (W×H) | Sticky / Track |");
+      lines.push("|---|---|---|---|---|---|---|");
       for (const s of a.sections) {
         const yEnd = Math.round(s.docBounds.y + s.docBounds.height);
-        const stInfo = s.sticky
-          ? `${s.sticky.position} top:${s.sticky.topPx}px (${s.sticky.trackViewportMultiple}× vh${s.horizontalTrack ? `, H-rail ${s.horizontalTrack.panelCount} panels` : ""})`
-          : "normal flow";
-        out.push(`| ${s.order} | \`${s.sectionId}\` | ${s.semanticRole} | ${s.title.replace(/\|/g, "/")} | ${Math.round(s.docBounds.y)}–${yEnd}px | ${Math.round(s.docBounds.width)}×${Math.round(s.docBounds.height)}px | ${stInfo} |`);
+        const stInfo = s.sticky ? `${s.sticky.position} top:${s.sticky.topPx}px (${s.sticky.trackViewportMultiple}× vh${s.horizontalTrack ? `, H-rail ${s.horizontalTrack.panelCount} panels` : ""})` : "normal flow";
+        lines.push(`| ${s.order} | \`${s.sectionId}\` | ${s.semanticRole} | ${s.title.replace(/\|/g, "/")} | ${Math.round(s.docBounds.y)}–${yEnd}px | ${Math.round(s.docBounds.width)}×${Math.round(s.docBounds.height)}px | ${stInfo} |`);
       }
-
-      out.push("", "## Part D — Detailed Section Specifications");
+      lines.push("", "## Part D — Detailed Section Specifications");
       for (const s of a.sections) {
-        out.push("", `### D.${s.order} ${s.title} (\`${s.sectionId}\`)`);
-        out.push(`1. **Identity:** \`<${s.tag}>\`${s.domId ? ` \`#${s.domId}\`` : ""}${s.className ? ` \`.${s.className.split(/\s+/).slice(0, 3).join(".")}\`` : ""} · Role: \`${s.semanticRole}\` \`[Observed]\``);
-        out.push(`2. **Document Bounds (scrollY=0, 1× CSS):** \`x=${s.docBounds.x}px, y=${s.docBounds.y}px, width=${s.docBounds.width}px, height=${s.docBounds.height}px\`${s.marginTopPx ? ` (margin-top: \`${s.marginTopPx}px\`)` : ""} · \`z-index: ${s.zIndex}\` · \`overflow: ${s.overflow}\` \`[Observed]\``);
+        lines.push("", `### D.${s.order} ${s.title} (\`${s.sectionId}\`)`);
+        lines.push(`1. **Identity:** \`<${s.tag}>\`${s.domId ? ` \`#${s.domId}\`` : ""}${s.className ? ` \`.${s.className.split(/\s+/).slice(0, 3).join(".")}\`` : ""} · Role: \`${s.semanticRole}\` \`[Observed]\``);
+        lines.push(`2. **Document Bounds (scrollY=0, 1× CSS):** \`x=${s.docBounds.x}px, y=${s.docBounds.y}px, width=${s.docBounds.width}px, height=${s.docBounds.height}px\`${s.marginTopPx ? ` (margin-top: \`${s.marginTopPx}px\`)` : ""} · \`z-index: ${s.zIndex}\` · \`overflow: ${s.overflow}\` \`[Observed]\``);
         if (s.sticky) {
-          out.push(`3. **Sticky / Scroll Track:** \`${s.sticky.selector}\` is \`position: ${s.sticky.position}; top: ${s.sticky.topPx}px\`, viewport box \`${s.sticky.viewportBounds.width}×${s.sticky.viewportBounds.height}px\`, outer track \`${s.sticky.outerTrackHeightPx}px\` (${s.sticky.trackViewportMultiple}× vh, scroll travel \`${s.sticky.scrollTravelPx}px\`), pinning verified during scroll: \`${s.sticky.pinnedObserved}\` \`[Observed]\``);
+          lines.push(`3. **Sticky / Scroll Track:** \`${s.sticky.selector}\` is \`position: ${s.sticky.position}; top: ${s.sticky.topPx}px\`, viewport box \`${s.sticky.viewportBounds.width}×${s.sticky.viewportBounds.height}px\`, outer track \`${s.sticky.outerTrackHeightPx}px\` (${s.sticky.trackViewportMultiple}× vh, scroll travel \`${s.sticky.scrollTravelPx}px\`), pinning verified during scroll: \`${s.sticky.pinnedObserved}\` \`[Observed]\``);
         }
-        out.push(`4. **Background & Effects:** bg=\`${s.background.color || "transparent"}\`${s.background.layers.length ? `, layers=[${s.background.layers.join("; ")}]` : ""}${s.background.borderRadius ? `, radius=\`${s.background.borderRadius}\`` : ""}${s.background.border ? `, border=\`${s.background.border}\`` : ""}${s.background.backdropFilter ? `, backdrop-filter=\`${s.background.backdropFilter}\`` : ""}${s.background.boxShadow ? `, shadow=\`${s.background.boxShadow}\`` : ""} \`[Observed]\``);
+        lines.push(`4. **Background & Effects:** bg=\`${s.background.color || "transparent"}\`${s.background.layers.length ? `, layers=[${s.background.layers.join("; ")}]` : ""}${s.background.borderRadius ? `, radius=\`${s.background.borderRadius}\`` : ""}${s.background.border ? `, border=\`${s.background.border}\`` : ""}${s.background.backdropFilter ? `, backdrop-filter=\`${s.background.backdropFilter}\`` : ""}${s.background.boxShadow ? `, shadow=\`${s.background.boxShadow}\`` : ""} \`[Observed]\``);
         if (s.internalContainer) {
-          out.push(`5. **Internal Container:** \`${s.internalContainer.selector}\` @ rel(${s.internalContainer.bounds.x},${s.internalContainer.bounds.y}) \`${s.internalContainer.bounds.width}×${s.internalContainer.bounds.height}px\`${s.internalContainer.maxWidth ? `, max-width: \`${s.internalContainer.maxWidth}\`` : ""}, padding: \`${s.internalContainer.padding}\`, layout: \`${s.internalContainer.layoutModel}\` \`[Observed]\``);
+          lines.push(`5. **Internal Container:** \`${s.internalContainer.selector}\` @ rel(${s.internalContainer.bounds.x},${s.internalContainer.bounds.y}) \`${s.internalContainer.bounds.width}×${s.internalContainer.bounds.height}px\`${s.internalContainer.maxWidth ? `, max-width: \`${s.internalContainer.maxWidth}\`` : ""}, padding: \`${s.internalContainer.padding}\`, layout: \`${s.internalContainer.layoutModel}\` \`[Observed]\``);
         }
         if (s.compositionNotes.length || s.layeringNotes.length) {
-          out.push("6. **Visual Composition & Layering:**");
-          for (const n of [...s.layeringNotes, ...s.compositionNotes]) out.push(`   - ${n} \`[Observed]\``);
+          lines.push("6. **Visual Composition & Layering:**");
+          for (const n of [...s.layeringNotes, ...s.compositionNotes]) lines.push(`   - ${n} \`[Observed]\``);
         }
         if (s.horizontalTrack) {
           const ht = s.horizontalTrack;
-          out.push(`7. **Horizontal Scroll Behavior (\`${ht.trackSelector}\`):**`);
-          out.push(`   - Mode: \`${ht.direction}\` · Track width: \`${ht.trackTotalWidth}px\` · Clipped viewport: \`${ht.viewportWidth}px\` · Panels: ${ht.panelCount} (\`${ht.panelWidth}×${ht.panelHeight}px\` each) · Total X shift: \`${ht.totalTranslateXPx}px\` over \`${ht.scrollTravelPx}px\` vertical scroll \`[${ht.confidence}]\``);
-          if (ht.dwellPlateaus.length) out.push(`   - Dwell plateaus: ${ht.dwellPlateaus.join("; ")} \`[Observed]\``);
+          lines.push(`7. **Horizontal Scroll Behavior (\`${ht.trackSelector}\`):**`);
+          lines.push(`   - Mode: \`${ht.direction}\` · Track width: \`${ht.trackTotalWidth}px\` · Clipped viewport: \`${ht.viewportWidth}px\` · Panels: ${ht.panelCount} (\`${ht.panelWidth}×${ht.panelHeight}px\` each) · Total X shift: \`${ht.totalTranslateXPx}px\` over \`${ht.scrollTravelPx}px\` vertical scroll \`[${ht.confidence}]\``);
+          if (ht.dwellPlateaus.length) lines.push(`   - Dwell plateaus: ${ht.dwellPlateaus.join("; ")} \`[Observed]\``);
           for (const p of ht.panels) {
-            out.push(`   - **Panel ${String(p.index).padStart(2, "0")} — ${p.title}:** (${p.bounds.width}×${p.bounds.height}px) Copy: ${p.texts.map(t => `"${t}"`).join(" | ")}${p.assets.length ? ` · Assets: ${p.assets.join(", ")}` : ""}${p.buttons.length ? ` · Controls: ${p.buttons.join(", ")}` : ""}`);
+            lines.push(`   - **Panel ${String(p.index).padStart(2, "0")} — ${p.title}:** (${p.bounds.width}×${p.bounds.height}px) Copy: ${p.texts.map((t) => `"${t}"`).join(" | ")}${p.assets.length ? ` · Assets: ${p.assets.join(", ")}` : ""}${p.buttons.length ? ` · Controls: ${p.buttons.join(", ")}` : ""}`);
           }
         }
         if (s.typographyRoles.length) {
-          out.push("8. **Typography Hierarchy:**");
+          lines.push("8. **Typography Hierarchy:**");
           for (const tr of s.typographyRoles) {
-            out.push(`   - \`${tr.role}\`: ${tr.font} ${tr.sizePx}px w${tr.weight} lh:${tr.lineHeight} ls:${tr.letterSpacing} color:\`${tr.color}\` align:${tr.align} — e.g. \`${JSON.stringify(tr.sample)}\``);
+            lines.push(`   - \`${tr.role}\`: ${tr.font} ${tr.sizePx}px w${tr.weight} lh:${tr.lineHeight} ls:${tr.letterSpacing} color:\`${tr.color}\` align:${tr.align} — e.g. \`${JSON.stringify(tr.sample)}\``);
           }
         }
-        out.push("9. **Element Hierarchy (parent-relative 1× CSS px):**");
-        out.push("```yaml");
-        out.push(...s.elementTree);
-        out.push("```");
-        if (s.assetIds.length) out.push(`10. **Assets in Section:** ${s.assetIds.join(", ")} (see Part H)`);
-        if (s.animationIds.length) out.push(`11. **Animations in Section:** ${s.animationIds.join(", ")} (see Part E)`);
-        if (s.interactionIds.length) out.push(`12. **Interactions in Section:** ${s.interactionIds.join(", ")} (see Part F)`);
-        out.push(`13. **Confidence & Missing Info:** ${s.confidenceNotes.join(" · ")}`);
+        lines.push("9. **Element Hierarchy (parent-relative 1× CSS px):**");
+        lines.push("```yaml");
+        lines.push(...s.elementTree);
+        lines.push("```");
+        if (s.assetIds.length) lines.push(`10. **Assets in Section:** ${s.assetIds.join(", ")} (see Part H)`);
+        if (s.animationIds.length) lines.push(`11. **Animations in Section:** ${s.animationIds.join(", ")} (see Part E)`);
+        if (s.interactionIds.length) lines.push(`12. **Interactions in Section:** ${s.interactionIds.join(", ")} (see Part F)`);
+        lines.push(`13. **Confidence & Missing Info:** ${s.confidenceNotes.join(" · ")}`);
       }
-
-      out.push("", "## Part E — Animation Timeline");
+      lines.push("", "## Part E — Animation Timeline");
       if (a.animations.length) {
-        out.push("| ID | Section | Target | Kind | Trigger | Initial -> Peak -> Final | Scroll Window / Duration | Reversible | Confidence |");
-        out.push("|---|---|---|---|---|---|---|---|---|");
+        lines.push("| ID | Section | Target | Kind | Trigger | Initial -> Peak -> Final | Scroll Window / Duration | Reversible | Confidence |");
+        lines.push("|---|---|---|---|---|---|---|---|---|");
         for (const an of a.animations) {
-          out.push(`| ${an.id} | \`${an.sectionId}\` | \`${an.target.replace(/\|/g, "/")}\` | ${an.kind} | ${an.trigger} | \`${an.initialState}\` -> \`${an.peakState}\` -> \`${an.finalState}\` | ${an.scrollWindow ? an.scrollWindow + " · " : ""}${an.duration} (${an.easing}) | ${an.reversible || "Unknown"} | ${an.confidence} |`);
+          lines.push(`| ${an.id} | \`${an.sectionId}\` | \`${an.target.replace(/\|/g, "/")}\` | ${an.kind} | ${an.trigger} | \`${an.initialState}\` -> \`${an.peakState}\` -> \`${an.finalState}\` | ${an.scrollWindow ? `${an.scrollWindow} · ` : ""}${an.duration} (${an.easing}) | ${an.reversible || "Unknown"} | ${an.confidence} |`);
         }
       } else {
-        out.push("- No CSS, WAAPI, Canvas, or scroll-driven animations were observed during capture. `[Observed]`");
+        lines.push("- No animations observed during capture. `[Observed]`");
       }
       if (a.keyframes.length) {
-        out.push("", "### CSS `@keyframes` Inspected");
-        for (const kf of a.keyframes) out.push(`- \`@keyframes ${kf.name}\`: ${kf.summary} \`[Inspected]\``);
+        lines.push("", "### CSS `@keyframes` Inspected");
+        for (const kf of a.keyframes) lines.push(`- \`@keyframes ${kf.name}\`: ${kf.summary} \`[Inspected]\``);
       }
-
-      out.push("", "## Part F — Interaction Inventory");
+      lines.push("", "## Part F — Interaction Inventory");
       if (a.interactions.length) {
         for (const it of a.interactions) {
-          out.push(`- **${it.id} [${it.sectionId}]** \`<${it.tag}>\` **${JSON.stringify(it.label)}** @ doc(${it.docBounds.x},${it.docBounds.y}) ${it.docBounds.width}×${it.docBounds.height}px · Default: \`${it.defaultStyle}\`${it.hoverCss ? ` · Hover: \`${it.hoverCss}\`` : ""}${it.focusCss ? ` · Focus: \`${it.focusCss}\`` : ""} · Behavior: ${it.probedOutcome} \`[${it.probeStatus}]\``);
+          lines.push(`- **${it.id} [${it.sectionId}]** \`<${it.tag}>\` **${JSON.stringify(it.label)}** @ doc(${it.docBounds.x},${it.docBounds.y}) ${it.docBounds.width}×${it.docBounds.height}px · Default: \`${it.defaultStyle}\`${it.hoverCss ? ` · Hover: \`${it.hoverCss}\`` : ""}${it.focusCss ? ` · Focus: \`${it.focusCss}\`` : ""} · Behavior: ${it.probedOutcome} \`[${it.probeStatus}]\``);
         }
       } else {
-        out.push("- No interactive controls detected.");
+        lines.push("- No interactive controls detected.");
       }
-
-      out.push("", "## Part G — Responsive Specification");
-      out.push(`- **Live Tested Viewport:** ${vp.width}×${vp.height}px (DPR ${scale}) \`[Observed]\``);
-      out.push("- **Untested Live Viewports:** Standard Tablet (~768px) and Mobile (~375px–390px) were NOT live-rendered in this single-viewport userscript pass; breakpoint rules below are `[Inspected]` from CSSOM `@media` rules.");
+      lines.push("", "## Part G — Responsive Specification");
+      lines.push(`- **Live Tested Viewport:** ${vp.width}×${vp.height}px (DPR ${dpr}) \`[Observed]\``);
+      lines.push("- **Untested Live Viewports:** Standard Tablet (~768px) and Mobile (~375px–390px) were NOT live-rendered in this single-viewport pass; breakpoint rules below are `[Inspected]` from CSSOM `@media` rules.");
       if (a.breakpoints.length) {
         for (const bp of a.breakpoints) {
-          out.push(`- **\`@media ${bp.condition}\`** (${bp.ruleCount} CSS rules) \`[Inspected]\`:`);
+          lines.push(`- **\`@media ${bp.condition}\`** (${bp.ruleCount} CSS rules) \`[Inspected]\`:`);
           for (const ch of bp.changes.slice(0, 16)) {
             const propsStr = Object.entries(ch.properties).map(([k, v]) => `${k}: ${v}`).join("; ");
-            out.push(`  - \`${ch.selector}\`: \`${propsStr}\``);
+            lines.push(`  - \`${ch.selector}\`: \`${propsStr}\``);
           }
         }
       } else {
-        out.push("- No accessible `@media` rules found in inspected stylesheets.");
+        lines.push("- No accessible `@media` rules found.");
       }
-
-      out.push("", "## Part H — Asset Registry");
+      lines.push("", "## Part H — Asset Registry");
       if (a.assets.length) {
         for (const as of a.assets) {
           const ref = as.url && as.url.startsWith("data:") ? `[embedded data URI, ${as.intrinsicSize}]` : as.url;
@@ -2993,90 +3025,1644 @@
             as.croppedByParent ? "CROPPED_BY_PARENT" : "",
             as.svgSummary ? `svg(${as.svgSummary.viewBox || "no-vb"}, shapes:${JSON.stringify(as.svgSummary.shapes)}${as.svgSummary.elements ? `, elements:[${as.svgSummary.elements.join("; ")}]` : ""})` : ""
           ].filter(Boolean).join(" · ");
-          out.push(`- **${as.assetId}** [${as.sectionId}] \`${as.kind}\` (${as.role}) · Intrinsic: ${as.intrinsicSize} · Rendered: ${as.renderedSize} @ doc(${as.docBounds.x},${as.docBounds.y}) / rel(${as.parentRelBounds.x},${as.parentRelBounds.y}) · Status: \`${as.loadingStatus}\`${extras ? ` · ${extras}` : ""} · Ref: ${ref} \`[${as.confidence}]\``);
+          lines.push(`- **${as.assetId}** [${as.sectionId}] \`${as.kind}\` (${as.role}) · Intrinsic: ${as.intrinsicSize} · Rendered: ${as.renderedSize} @ doc(${as.docBounds.x},${as.docBounds.y}) / rel(${as.parentRelBounds.x},${as.parentRelBounds.y}) · Status: \`${as.loadingStatus}\`${extras ? ` · ${extras}` : ""} · Ref: ${ref} \`[${as.confidence}]\``);
         }
       } else {
-        out.push("- No media/SVG/canvas assets recorded.");
+        lines.push("- No assets recorded.");
       }
-    }
-
-    out.push("", "## Part I — Reconstruction Instructions");
-    out.push("1. Preserve exact section order from **Part C** (do not merge distinct sticky/horizontal sections even if visually similar).");
-    out.push("2. Use the exact original asset URLs / inline SVG geometry from **Part H**; never substitute placeholder photos for missing/cropped assets.");
-    out.push("3. Recreate sticky tracks (`height > 100vh` outer track + `position: sticky; top: <navH>px` inner stage) and horizontal scroll rails (`translate3d(-X%, 0, 0)` driven by scroll progress) exactly as documented in **Part D** & **Part E**.");
-    out.push("4. Preserve layered absolute backgrounds, masks (`mask-image`), `mix-blend-mode`, `backdrop-filter`, and off-viewport staged cards (`Part D`) rather than flattening them into static grids.");
-    out.push("5. Implement every interactive state, hover transition, anchor jump, and tab/step selector mutation listed in **Part F**.");
-    out.push("6. Apply all `@media` breakpoint overrides from **Part G** and verify mobile overflow, stacked grids, and hidden nav items.");
-
-    out.push("", "## Part J — Verification Checklist");
-    if (a) {
-      out.push(`- [ ] Header height (\`${a.sections[0] ? a.sections[0].docBounds.height : 64}px\`), sticky behavior, logo, and all nav links match **Part D.1**.`);
-      out.push(`- [ ] Total page height (~${pageH}px at ${vp.width}×${vp.height}px) and all ${a.sections.length} section vertical positions match **Part C**.`);
-      out.push(`- [ ] All ${a.assets.length} assets from **Part H** load with matching \`object-fit\`, \`mask-image\`, \`mix-blend-mode\`, and cropping.`);
-      out.push(`- [ ] All ${a.animations.length} observed scroll/SVG/canvas animations in **Part E** trigger and reverse across their exact scroll progress windows.`);
-      out.push(`- [ ] All ${a.interactions.length} interactive controls in **Part F** reproduce their hover styles and probed click outcomes.`);
-      out.push(`- [ ] Responsive breakpoints in **Part G** verified at <900px / mobile viewport (since live mobile rendering was not captured in desktop pass).`);
     } else {
-      out.push("- [ ] Verify section order, typography, asset URLs, and interactive states against the original site.");
+      const sections = findLegacySections(payload.document);
+      lines.push("", "## Part C — Complete Page Structure (Visual Order)");
+      sections.forEach((sec, idx) => {
+        lines.push(`${idx + 1}. \`${sec.tag || sec.type}\` **${sec.name || `Section ${idx + 1}`}** — pos:(${px(sec.bounds.x)},${px(sec.bounds.y)}) size:${px(sec.bounds.width)}×${px(sec.bounds.height)}px`);
+      });
+      lines.push("", "## Part D — Detailed Section Specifications");
+      sections.forEach((sec, idx) => {
+        lines.push("", `### D.${idx + 1} ${sec.name || `Section ${idx + 1}`}`);
+        lines.push(`- **Bounds (1× CSS):** pos(${px(sec.bounds.x)},${px(sec.bounds.y)}), size ${px(sec.bounds.width)}×${px(sec.bounds.height)}px \`[Observed]\``);
+        lines.push("```yaml");
+        const emitLegacy = (node, depth, counter) => {
+          if (counter.n >= 120 || depth > 12) return;
+          const st = node.style || {};
+          const x = px(node.bounds.x), y = px(node.bounds.y), w = px(node.bounds.width), h = px(node.bounds.height);
+          const indent = "  ".repeat(depth);
+          if (node.type === "text" && node.text) {
+            lines.push(`${indent}- text: ${JSON.stringify(node.text.replace(/\s+/g, " ").trim().slice(0, 120))} # ${px(Number(st.fontSize || 14))}px ${normalizeToHexOrCss(st.fill || st.color) || ""} @ rel(${x},${y}) ${w}x${h}`);
+            counter.n++;
+            return;
+          }
+          if (node.type === "image" || node.type === "video") {
+            const imgAsset = node.asset && node.asset.kind === "image" ? node.asset : null;
+            lines.push(`${indent}- ${node.type}: "${sanitizeAssetRef(imgAsset?.url, imgAsset?.alt, w, h)}" # @ rel(${x},${y}) ${w}x${h}`);
+            counter.n++;
+            return;
+          }
+          if (node.type === "svg") {
+            lines.push(`${indent}- svg: "${node.name || "vector"}" # @ rel(${x},${y}) ${w}x${h}`);
+            counter.n++;
+            return;
+          }
+          const bg = normalizeToHexOrCss(st.backgroundColor);
+          const details = [`rel:(${x},${y})`, `size:${w}x${h}`];
+          if (st.display && st.display !== "block") details.push(`display:${st.display}`);
+          if (bg) details.push(`bg:"${bg}"`);
+          if (node.attrs?.href) details.push(`href:"${node.attrs.href}"`);
+          lines.push(`${indent}- ${node.tag || node.type}: { ${details.join(", ")} }`);
+          counter.n++;
+          for (const c of node.children || []) emitLegacy(c, depth + 1, counter);
+        };
+        emitLegacy(sec, 0, { n: 0 });
+        lines.push("```");
+      });
+      lines.push("", "## Part E — Animation Timeline", "- `Unknown`: Capture JSON does not include runtime scroll/animation telemetry.");
+      lines.push("", "## Part F — Interaction Inventory");
+      legacyInteractions.forEach((it, i) => {
+        lines.push(`- **INT-${String(i + 1).padStart(2, "0")}** \`<${it.tag}>\` **${JSON.stringify(it.label)}** @ (${it.x},${it.y}) ${it.w}×${it.h}px${it.href ? ` -> \`${it.href}\`` : ""} \`[Observed]\``);
+      });
+      lines.push("", "## Part G — Responsive Specification", `- **Live Tested Viewport:** ${vp.width}×${vp.height}px \`[Observed]\` · Breakpoint CSS rules: \`Unknown\``);
+      lines.push("", "## Part H — Asset Registry");
+      legacyMedia.forEach((m, i) => {
+        lines.push(`- **ASSET-${String(i + 1).padStart(2, "0")}** \`${m.kind}\` (${m.size}) @ (${m.x},${m.y}) ${m.alt ? `**${m.alt}** ` : ""}— ${m.src} \`[Observed]\``);
+      });
     }
-    return out.join("\n");
+    lines.push(
+      "",
+      "## Part I — Reconstruction Instructions",
+      "1. Preserve exact section order from **Part C** (do not merge distinct sticky/horizontal sections even if visually similar).",
+      "2. Use exact original asset URLs / inline SVG geometry from **Part H**; never substitute placeholder photos.",
+      "3. Recreate sticky tracks, horizontal scroll rails, layered absolute backgrounds, and scroll-triggered animations documented in **Part D** & **Part E**.",
+      "4. Implement every interactive state and responsive breakpoint documented in **Part F** & **Part G**.",
+      "",
+      "## Part J — Verification Checklist",
+      `- [ ] Total page dimensions (~${pageW}×${pageH}px) and section order match **Part C**.`,
+      "- [ ] All assets, typography scales, animations, and interactions match **Parts B–H**."
+    );
+    return lines.join("\n");
   }
-  async function copyAiSpec() {
-    if (!result) return;
-    const md = buildAgentSpec(result);
-    const kb = (md.length / 1024).toFixed(1);
-    try {
-      if (typeof GM_setClipboard === "function") GM_setClipboard(md, "text"); else await navigator.clipboard.writeText(md);
-      progress(100, "Copied AI Spec (" + kb + " KB)", "Paste directly into Antigravity / Cursor / Claude to build the site!");
-    } catch (_) {
-      const blob = new Blob([md], { type: "text/markdown" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `${location.hostname}-design-spec.md`;
-      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
-      progress(100, "Downloaded AI Spec (.md)", "Feed the downloaded .md file to any AI agent.");
-    }
-  }
-  function download() {
-    if (!result) return;
-    const blob = new Blob([JSON.stringify(result)], { type: "application/json" });
-    const url = URL.createObjectURL(blob), a = document.createElement("a");
-    a.href = url; a.download = `component-shelf-${location.hostname}-${Date.now()}.json`;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
-  }
-  async function copy() {
-    if (!result) return;
-    const raw = JSON.stringify(result);
-    const mb = (raw.length / (1024 * 1024)).toFixed(2);
-    if (raw.length > 40e6) { progress(100, "Too large to copy (" + mb + " MB)", "Use Download .json instead."); return; }
-    try {
-      if (typeof GM_setClipboard === "function") GM_setClipboard(raw, "text"); else await navigator.clipboard.writeText(raw);
-      progress(100, "Copied " + mb + " MB to clipboard", "Click Paste Clipboard inside Component shelf — zero UI freeze.");
-    } catch (_) { progress(100, "Clipboard unavailable", "Use Download .json and drop the file into Component shelf."); }
-  }
-  $("scan").addEventListener("click", () => { if (busy) cancelled = true; else scan(); });
-  $("download").addEventListener("click", download);
-  $("copy").addEventListener("click", copy);
-  $("aispec").addEventListener("click", copyAiSpec);
-
-  // Presence handshake & launcher hook for the Component shelf setup page
-  if (/^(aaryanbanskota\.github\.io|localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
-    document.documentElement.dataset.csUserscriptVersion = SCANNER;
-  }
-  window.addEventListener("message", ev => {
-    if (!ev.data || typeof ev.data !== "object") return;
-    if (ev.data.type === "CS_USERSCRIPT_PING") {
-      window.postMessage({ type: "CS_USERSCRIPT_PONG", version: SCANNER }, "*");
-    } else if (ev.data.type === "CS_OPEN_SCANNER") {
-      $("box").classList.remove("hidden");
-      $("launcher").classList.add("hidden");
+  var init_agentSpec = __esm({
+    "src/websiteCapture/agentSpec.ts"() {
+      "use strict";
+      init_styleMappers();
     }
   });
-  } // end boot()
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", boot, { once: true });
-    window.addEventListener("load", boot, { once: true });
-  } else {
-    boot();
+  // src/userscript/report/agentSpec.ts
+  function buildSiteAnalysisAndSpec(payload, hooks, stab) {
+    const analysis = collectDeepSiteAnalysis(payload, hooks, stab);
+    payload.analysis = analysis;
+    return generateAgentDesignSpec(payload);
   }
+  function collectDeepSiteAnalysis(payload, hooks, stab) {
+    const sx = window.scrollX;
+    const sy = window.scrollY;
+    const frameworks = [];
+    const lib = hooks.libraries;
+    if (lib.nextjs) frameworks.push("Next.js");
+    else if (lib.react) frameworks.push("React");
+    if (lib.nuxt) frameworks.push("Nuxt");
+    else if (lib.vue) frameworks.push("Vue");
+    if (lib.svelte) frameworks.push("Svelte");
+    if (lib.astro) frameworks.push("Astro");
+    if (lib.angular) frameworks.push("Angular");
+    if (lib.webflow) frameworks.push("Webflow");
+    if (lib.framer) frameworks.push("Framer");
+    if (lib.wordpress) frameworks.push("WordPress");
+    if (lib.shopify) frameworks.push("Shopify");
+    if (lib.gsapVersion) frameworks.push(`GSAP ${lib.gsapVersion}`);
+    if (lib.scrollTrigger) frameworks.push("ScrollTrigger");
+    if (lib.lenis) frameworks.push("Lenis");
+    if (document.querySelector("canvas")) frameworks.push("HTML5 Canvas");
+    if (document.querySelector("svg")) frameworks.push("Inline SVG");
+    if (!frameworks.length) frameworks.push("Vanilla HTML/CSS/JS");
+    const cssVariables = {};
+    const keyframes = [];
+    const breakpoints = [];
+    const pseudoRules = [];
+    const blockedStylesheets = [];
+    const bpMap = /* @__PURE__ */ new Map();
+    let totalStylesheets = 0;
+    let accessibleStylesheets = 0;
+    const walkCssRule = (rule, mediaCond) => {
+      if (rule.type === 1) {
+        const sr = rule;
+        const sel = sr.selectorText || "";
+        if (!mediaCond && /^(:root|html|body)\b/.test(sel)) {
+          for (let i = 0; i < sr.style.length; i++) {
+            const p = sr.style[i];
+            if (p.startsWith("--") && Object.keys(cssVariables).length < 60) {
+              cssVariables[p] = sr.style.getPropertyValue(p).trim().slice(0, 120);
+            }
+          }
+        }
+        if (/:(hover|focus|focus-visible|active)\b/.test(sel) && pseudoRules.length < 180) {
+          const props = {};
+          for (const p of ["color", "background-color", "opacity", "transform", "border-color", "box-shadow"]) {
+            const v = sr.style.getPropertyValue(p);
+            if (v) props[p] = v.trim();
+          }
+          if (Object.keys(props).length) {
+            for (const sub of sel.split(",")) {
+              const m = sub.trim().match(/^(.*?):+(hover|focus-visible|focus|active)(.*)$/);
+              if (m) pseudoRules.push({ base: m[1].trim() || "*", pseudo: m[2], props });
+            }
+          }
+        }
+        if (mediaCond) {
+          if (!bpMap.has(mediaCond)) bpMap.set(mediaCond, { condition: mediaCond, ruleCount: 0, changes: [] });
+          const bp = bpMap.get(mediaCond);
+          bp.ruleCount++;
+          const props = {};
+          for (const p of ["display", "grid-template-columns", "flex-direction", "height", "font-size", "padding", "gap", "left", "right"]) {
+            const v = sr.style.getPropertyValue(p);
+            if (v) props[p] = v.trim();
+          }
+          if (Object.keys(props).length && bp.changes.length < 24) {
+            bp.changes.push({ selector: sel.slice(0, 80), properties: props });
+          }
+        }
+      } else if (rule.type === 7) {
+        const kf = rule;
+        if (keyframes.length < 40) {
+          const steps = Array.from(kf.cssRules).slice(0, 5).map((r) => `${r.keyText}: ${r.style.cssText.slice(0, 80)}`);
+          keyframes.push({ name: kf.name, summary: steps.join(" | ") });
+        }
+      } else if ("cssRules" in rule) {
+        const mr = rule;
+        const nextCond = mr.conditionText ? mediaCond ? `${mediaCond} and ${mr.conditionText}` : mr.conditionText : mediaCond;
+        for (const sub of Array.from(mr.cssRules)) walkCssRule(sub, nextCond);
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      totalStylesheets++;
+      try {
+        const rules = sheet.cssRules;
+        accessibleStylesheets++;
+        for (const r of Array.from(rules)) walkCssRule(r, null);
+      } catch {
+        blockedStylesheets.push(sheet.href || "(inline/blocked)");
+      }
+    }
+    breakpoints.push(...bpMap.values());
+    const fonts = [];
+    try {
+      for (const f of document.fonts) {
+        fonts.push({ family: String(f.family).replace(/["']/g, ""), weight: String(f.weight), style: String(f.style), status: f.status });
+      }
+    } catch {
+    }
+    const rawSecs = [];
+    const seenSec = /* @__PURE__ */ new Set();
+    const addSec = (el) => {
+      if (!el || seenSec.has(el) || el.id === "cs-host" || SKIP_TAGS.has(el.tagName.toUpperCase()) || isFullscreenOverlay(el)) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.height < 24 || r.width < 100) return;
+      seenSec.add(el);
+      rawSecs.push(el);
+    };
+    const mainEl = document.body.querySelector(":scope > main") || document.body.querySelector("main");
+    for (const ch of Array.from(document.body.children)) {
+      if (ch === mainEl) Array.from(ch.children).forEach(addSec);
+      else addSec(ch);
+    }
+    const orderedSecs = rawSecs.map((el) => {
+      const r = el.getBoundingClientRect();
+      const tag = el.tagName.toLowerCase();
+      const isTopNav = (tag === "header" || tag === "nav" || el.getAttribute("role") === "banner") && r.top + sy <= 80;
+      const isFooter = tag === "footer" || el.getAttribute("role") === "contentinfo";
+      return { el, tag, docY: r2(r.top + sy), isTopNav, isFooter };
+    }).sort((a, b) => {
+      if (a.isTopNav !== b.isTopNav) return a.isTopNav ? -1 : 1;
+      if (a.isFooter !== b.isFooter) return a.isFooter ? 1 : -1;
+      return a.docY - b.docY;
+    });
+    const assets = [];
+    const interactions = [];
+    const animations = [];
+    const sections = orderedSecs.map((item, idx) => {
+      const { el, tag } = item;
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const docBounds = { x: r2(r.left + sx), y: r2(r.top + sy), width: r2(r.width), height: r2(r.height) };
+      const heading = el.querySelector("h1,h2,h3");
+      const title = el.getAttribute("aria-label") || (heading ? tidy(heading.innerText || heading.textContent).slice(0, 70) : "") || (item.isTopNav ? "Top Navigation Bar" : item.isFooter ? "Footer" : el.id || `Section ${idx + 1}`);
+      const slug = (el.id || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || `sec-${idx + 1}`;
+      const sectionId = `sec-${String(idx + 1).padStart(2, "0")}-${slug}`;
+      const secAssetIds = [];
+      for (const img of el.querySelectorAll("img")) {
+        const ir = img.getBoundingClientRect();
+        const ics = getComputedStyle(img);
+        const aid = `ASSET-${String(assets.length + 1).padStart(2, "0")}`;
+        secAssetIds.push(aid);
+        assets.push({
+          assetId: aid,
+          kind: "img",
+          url: img.currentSrc || img.getAttribute("src") || "",
+          alt: img.alt || "",
+          sectionId,
+          elementLabel: stableCssSelector(img),
+          role: ics.position === "absolute" && ir.width > 120 ? "background-visual" : "foreground-content-image",
+          intrinsicSize: img.naturalWidth > 0 ? `${img.naturalWidth}×${img.naturalHeight}px` : "unknown",
+          renderedSize: `${r2(ir.width)}×${r2(ir.height)}px`,
+          docBounds: { x: r2(ir.left + sx), y: r2(ir.top + sy), width: r2(ir.width), height: r2(ir.height) },
+          parentRelBounds: { x: r2(ir.left - r.left), y: r2(ir.top - r.top), width: r2(ir.width), height: r2(ir.height) },
+          objectFit: ics.objectFit,
+          objectPosition: ics.objectPosition,
+          maskImage: (ics.maskImage || ics.webkitMaskImage || "none") !== "none" ? ics.maskImage || ics.webkitMaskImage : void 0,
+          mixBlendMode: ics.mixBlendMode !== "normal" ? ics.mixBlendMode : void 0,
+          loadingStatus: img.complete && img.naturalWidth > 0 ? "loaded" : "broken",
+          confidence: img.complete && img.naturalWidth > 0 ? "Observed" : "Unavailable"
+        });
+      }
+      const secIntIds = [];
+      for (const ctrl of el.querySelectorAll('a,button,[role="button"],[role="tab"],input,select,textarea')) {
+        if (ctrl.closest("#cs-host")) continue;
+        const ccs = getComputedStyle(ctrl);
+        if (ccs.display === "none" || ccs.visibility === "hidden") continue;
+        const cr = ctrl.getBoundingClientRect();
+        if (cr.width < 2 || cr.height < 2) continue;
+        const iid = `INT-${String(interactions.length + 1).padStart(2, "0")}`;
+        secIntIds.push(iid);
+        const href = ctrl.getAttribute("href") || void 0;
+        const hoverHit = pseudoRules.filter((pr) => pr.pseudo === "hover" && (() => {
+          try {
+            return ctrl.matches(pr.base);
+          } catch {
+            return false;
+          }
+        })()).slice(0, 2).map((pr) => `${pr.base}:hover { ${Object.entries(pr.props).map(([k, v]) => `${k}:${v}`).join("; ")} }`).join(" | ");
+        interactions.push({
+          id: iid,
+          sectionId,
+          tag: ctrl.tagName.toLowerCase(),
+          role: ctrl.getAttribute("role") || void 0,
+          label: (tidy(ctrl.textContent) || ctrl.getAttribute("aria-label") || ctrl.tagName.toLowerCase()).slice(0, 70),
+          href,
+          docBounds: { x: r2(cr.left + sx), y: r2(cr.top + sy), width: r2(cr.width), height: r2(cr.height) },
+          defaultStyle: `bg:${normColor(ccs.backgroundColor) || "transparent"}, color:${normColor(ccs.color) || "inherit"}`,
+          hoverCss: hoverHit || void 0,
+          probedOutcome: href ? `Links to ${href}` : "Interactive button/control",
+          probeStatus: "Inspected (CSS/DOM)"
+        });
+      }
+      const elementTree = [];
+      const emitNode = (nodeEl, parEl, depth) => {
+        if (elementTree.length >= 110 || depth > 12 || nodeEl.id === "cs-host" || SKIP_TAGS.has(nodeEl.tagName.toUpperCase())) return;
+        const ncs = getComputedStyle(nodeEl);
+        if (ncs.display === "none" || ncs.visibility === "hidden") return;
+        const nr = nodeEl.getBoundingClientRect();
+        const pr = parEl.getBoundingClientRect();
+        const pad = "  ".repeat(depth);
+        const ownTxt = Array.from(nodeEl.childNodes).filter((n) => n.nodeType === 3 && n.textContent?.trim()).map((n) => tidy(n.textContent)).join(" ");
+        const parts = [`rel:(${r2(nr.left - pr.left)},${r2(nr.top - pr.top)})`, `size:${r2(nr.width)}x${r2(nr.height)}`];
+        if (ncs.position !== "static") parts.push(`pos:${ncs.position}`);
+        if (ncs.display !== "block") parts.push(`display:${ncs.display}`);
+        const bg = normColor(ncs.backgroundColor);
+        if (bg) parts.push(`bg:${bg}`);
+        if (ownTxt) parts.push(`text:${JSON.stringify(ownTxt.slice(0, 100))}`);
+        elementTree.push(`${pad}- ${nodeEl.tagName.toLowerCase()}${nodeEl.id ? "#" + nodeEl.id : ""}: { ${parts.join(", ")} }`);
+        for (const ch of Array.from(nodeEl.children)) emitNode(ch, nodeEl, depth + 1);
+      };
+      emitNode(el, el.parentElement || document.body, 0);
+      return {
+        sectionId,
+        order: idx + 1,
+        tag,
+        domId: el.id || void 0,
+        className: (typeof el.className === "string" ? el.className : "").slice(0, 140) || void 0,
+        title,
+        semanticRole: item.isTopNav ? "navbar" : item.isFooter ? "footer" : "content-section",
+        docBounds,
+        marginTopPx: r2(num(cs.marginTop)),
+        marginBottomPx: r2(num(cs.marginBottom)),
+        zIndex: cs.zIndex,
+        overflow: `${cs.overflowX} / ${cs.overflowY}`,
+        background: {
+          color: normColor(cs.backgroundColor),
+          layers: cs.backgroundImage && cs.backgroundImage !== "none" ? [normColorsInCss(cs.backgroundImage, cs.color)] : [],
+          borderRadius: cs.borderRadius !== "0px" ? cs.borderRadius : void 0,
+          boxShadow: cs.boxShadow !== "none" ? normColorsInCss(cs.boxShadow) : void 0
+        },
+        sticky: cs.position === "sticky" ? {
+          selector: stableCssSelector(el),
+          position: cs.position,
+          topPx: r2(num(cs.top)),
+          viewportBounds: { x: r2(r.left), y: r2(r.top), width: r2(r.width), height: r2(r.height) },
+          outerTrackHeightPx: docBounds.height,
+          trackViewportMultiple: r2(docBounds.height / Math.max(1, stab.viewportHeight)),
+          pinnedObserved: true,
+          scrollTravelPx: Math.max(0, r2(docBounds.height - stab.viewportHeight))
+        } : null,
+        internalContainer: null,
+        horizontalTrack: null,
+        compositionNotes: [],
+        layeringNotes: [],
+        typographyRoles: [],
+        elementTree,
+        assetIds: secAssetIds,
+        animationIds: [],
+        interactionIds: secIntIds,
+        confidenceNotes: ["Geometry & styles [Observed]", "CSSOM rules [Inspected]"]
+      };
+    });
+    for (const tw of hooks.gsapTweens.slice(0, 60)) {
+      animations.push({
+        id: tw.id,
+        target: tw.targetSelector || "target",
+        sectionId: "document",
+        kind: tw.scrollTrigger ? "scroll-scrubbed" : "waapi",
+        trigger: tw.scrollTrigger ? "GSAP ScrollTrigger" : "GSAP Tween",
+        initialState: tw.method === "from" ? JSON.stringify(tw.vars).slice(0, 80) : "default",
+        peakState: JSON.stringify(tw.vars).slice(0, 80),
+        finalState: tw.method === "from" ? "default" : JSON.stringify(tw.vars).slice(0, 80),
+        duration: String(tw.vars.duration ?? "0.5s"),
+        delay: String(tw.vars.delay ?? "0s"),
+        easing: String(tw.vars.ease ?? "power1.out"),
+        confidence: "Observed"
+      });
+    }
+    for (const w of stab.waapiSnapshot.slice(0, 40)) {
+      animations.push({
+        id: w.id,
+        target: w.targetSelector,
+        sectionId: "document",
+        kind: w.kind === "css-animation" ? "css-keyframe" : "waapi",
+        trigger: w.kind,
+        initialState: JSON.stringify(w.keyframes[0] || {}).slice(0, 60),
+        peakState: `iterations: ${w.timing.iterations}`,
+        finalState: JSON.stringify(w.keyframes[w.keyframes.length - 1] || {}).slice(0, 60),
+        duration: `${w.timing.duration}ms`,
+        delay: `${w.timing.delay}ms`,
+        easing: w.timing.easing,
+        confidence: "Observed"
+      });
+    }
+    return {
+      scannerVersion: payload.metadata?.scannerVersion || "2.0.0",
+      capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      viewport: { width: stab.layoutWidth, height: stab.viewportHeight, devicePixelRatio: stab.dpr },
+      documentSize: { width: stab.layoutWidth, height: stab.layoutHeight },
+      frameworks,
+      fonts,
+      cssVariables,
+      keyframes,
+      breakpoints,
+      coverage: {
+        totalStylesheets,
+        accessibleStylesheets,
+        blockedStylesheets,
+        scrollCheckpointsSampled: stab.sampledTracks.length,
+        probedInteractions: interactions.length,
+        visualScreenshotsAvailable: false,
+        limitations: [
+          "Raster PNG screenshots require external Playwright harness or browser extension captureVisibleTab.",
+          ...blockedStylesheets.length ? [`${blockedStylesheets.length} cross-origin stylesheet(s) blocked CSSOM inspection.`] : []
+        ]
+      },
+      sections,
+      animations,
+      interactions,
+      assets
+    };
+  }
+  var init_agentSpec2 = __esm({
+    "src/userscript/report/agentSpec.ts"() {
+      "use strict";
+      init_agentSpec();
+      init_utils();
+    }
+  });
+
+  // src/userscript/report/fidelity.ts
+  async function runFidelitySelfCheck(opts) {
+    const { mode, assetMode, cssRes, htmlRes, animRes, assets, hooks, previewHtml } = opts;
+    const imgAssets = assets.filter((a) => a.category === "images" || a.category === "svg");
+    const fontAssets = assets.filter((a) => a.category === "fonts");
+    const imagesDownloaded = imgAssets.filter((a) => a.status === "downloaded" || a.status === "inlined").length;
+    const imagesFailed = imgAssets.filter((a) => a.status === "failed" || assetMode === "local" && a.status === "remote-fallback" && Boolean(a.error)).length;
+    const fontsDownloaded = fontAssets.filter((a) => a.status === "downloaded").length;
+    let cloneConsoleErrors = 0;
+    try {
+      const iframe = document.createElement("iframe");
+      iframe.style.cssText = "position:fixed;left:-99999px;top:0;width:1280px;height:800px;visibility:hidden;pointer-events:none;";
+      iframe.setAttribute("sandbox", "allow-scripts");
+      const blob = new Blob([previewHtml], { type: "text/html" });
+      const blobUrl = URL.createObjectURL(blob);
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 900);
+        iframe.onload = () => {
+          clearTimeout(timer);
+          setTimeout(resolve, 150);
+        };
+        iframe.onerror = () => {
+          cloneConsoleErrors++;
+          clearTimeout(timer);
+          resolve();
+        };
+        iframe.src = blobUrl;
+        document.body.appendChild(iframe);
+      });
+      iframe.remove();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+    }
+    const exact = [
+      `HTML DOM structure serialized from stabilized state (${htmlRes.removedBannersCount} banners/trackers stripped)`,
+      `CSS stylesheets recovered in original cascade order (${cssRes.recoveredSheets}/${cssRes.totalSheets} sheets)`
+    ];
+    if (animRes.counts.gsapTweens > 0) exact.push(`GSAP timelines & tweens recorded (${animRes.counts.gsapTweens} tweens, ${animRes.counts.scrollTriggers} ScrollTriggers)`);
+    if (animRes.counts.waapi > 0) exact.push(`WAAPI & CSS @keyframes captured (${animRes.counts.waapi} animations)`);
+    if (animRes.counts.intersectionReveals > 0) exact.push(`IntersectionObserver scroll reveals recorded (${animRes.counts.intersectionReveals} observed)`);
+    if (animRes.counts.interactions > 0) exact.push(`Safe interactive toggles recorded via DOM diff (${animRes.counts.interactions} handlers)`);
+    const approximated = [];
+    if (cssRes.fallbackInlinedCount > 0) approximated.push(`Computed styles inlined for ${cssRes.fallbackInlinedCount} elements due to ${cssRes.blockedSheets.length} blocked stylesheet(s)`);
+    if (cssRes.pseudoFallbackCount > 0) approximated.push(`Pseudo-element fallback CSS generated for ${cssRes.pseudoFallbackCount} ::before/::after elements`);
+    if (animRes.counts.approximated > 0) approximated.push(`Scroll-sampled animations approximated with RDP keyframe simplification (${animRes.counts.approximated} tracks)`);
+    if (hooks.libraries.framerMotion || hooks.libraries.webflowIx2) {
+      approximated.push(`Proprietary runtime (${hooks.libraries.framerMotion ? "Framer Motion" : "Webflow IX2"}) approximated in ${mode} mode`);
+    }
+    if (!approximated.length) approximated.push("None detected");
+    const impossible = [];
+    if (htmlRes.canvasCount > 0) impossible.push(`Canvas/WebGL visuals (${htmlRes.canvasCount}) saved as static PNG posters (procedural shaders cannot be reverse-engineered)`);
+    if (htmlRes.closedShadowRoots > 0) impossible.push(`Closed shadow DOM roots (${htmlRes.closedShadowRoots}) are inaccessible from browser JS`);
+    if (htmlRes.crossOriginIframes > 0) impossible.push(`Cross-origin iframes (${htmlRes.crossOriginIframes}) cannot be inlined due to Same-Origin Policy`);
+    if (mode === "static") impossible.push("Server-driven auth/API state and client-side SPA routing require original backend/Live mode");
+    const layoutScore = Math.max(55, Math.round(100 - cssRes.blockedSheets.length * 12 - htmlRes.closedShadowRoots * 5));
+    const typoScore = assetMode === "remote" ? cssRes.fonts.length > 0 || cssRes.googleFontLinks.length > 0 ? 95 : 90 : fontAssets.length > 0 ? Math.round(fontsDownloaded / fontAssets.length * 100) : cssRes.googleFontLinks.length > 0 ? 95 : 90;
+    const assetsScore = assetMode === "remote" ? imgAssets.length > 0 ? 95 : 100 : imgAssets.length > 0 ? Math.round((imgAssets.length - imagesFailed) / imgAssets.length * 100) : 100;
+    const interScore = animRes.counts.interactions > 0 ? 88 : 80;
+    const animScore = animRes.counts.approximated > 0 ? 78 : animRes.counts.gsapTweens + animRes.counts.waapi > 0 ? 94 : 90;
+    const overall = Math.round((layoutScore + typoScore + assetsScore + interScore + animScore) / 5);
+    const warnings = [...cssRes.warnings, ...htmlRes.warnings, ...opts.log.getEntries().filter((e) => e.level !== "info").map((e) => e.message)];
+    const md = [
+      `# Fidelity Self-Check Report — ${document.title || location.hostname}`,
+      "",
+      `- **URL:** ${location.href}`,
+      `- **Generated:** ${(/* @__PURE__ */ new Date()).toISOString()}`,
+      `- **Build Mode:** \`${mode}\` · **Asset Mode:** \`${assetMode}\``,
+      "",
+      "## Category Scores (Self-Check Estimate)",
+      `| Category | Score | Notes |`,
+      `|---|---:|---|`,
+      `| Layout & CSS | ${layoutScore}/100 | ${cssRes.recoveredSheets}/${cssRes.totalSheets} stylesheets recovered |`,
+      `| Typography | ${typoScore}/100 | ${fontsDownloaded}/${fontAssets.length} downloaded @font-face files + ${cssRes.googleFontLinks.length} remote font link(s) |`,
+      `| Assets | ${assetsScore}/100 | ${imagesDownloaded}/${imgAssets.length} local, ${imagesFailed} failed |`,
+      `| Interactions | ${interScore}/100 | ${animRes.counts.interactions} probed DOM-diff handlers |`,
+      `| Animations | ${animScore}/100 | ${animRes.counts.gsapTweens} GSAP, ${animRes.counts.waapi} WAAPI, ${animRes.counts.approximated} approximated |`,
+      `| **Overall** | **${overall}/100** | Sandboxed iframe load errors: ${cloneConsoleErrors} |`,
+      "",
+      "## Exact Captures",
+      ...exact.map((x) => `- ${x}`),
+      "",
+      "## Approximated",
+      ...approximated.map((x) => `- ${x}`),
+      "",
+      "## Impossible / Out of Scope in Browser",
+      ...impossible.length ? impossible.map((x) => `- ${x}`) : ["- None encountered"],
+      "",
+      "## Warnings & Gaps",
+      ...warnings.length ? warnings.slice(0, 40).map((w) => `- ${w}`) : ["- None"]
+    ].join("\n");
+    return {
+      url: location.href,
+      generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+      mode,
+      assetMode,
+      scores: {
+        layout: layoutScore,
+        typography: typoScore,
+        assets: assetsScore,
+        interactions: interScore,
+        animations: animScore,
+        overall
+      },
+      counts: {
+        imagesFound: imgAssets.length,
+        imagesDownloaded,
+        imagesFailed,
+        fontsFound: fontAssets.length,
+        fontsDownloaded,
+        stylesheetsFound: cssRes.totalSheets,
+        stylesheetsRecovered: cssRes.recoveredSheets,
+        stylesheetsFallback: cssRes.blockedSheets.length,
+        cloneConsoleErrors
+      },
+      exact,
+      approximated,
+      impossible,
+      warnings: warnings.slice(0, 50),
+      markdown: md
+    };
+  }
+  var init_fidelity = __esm({
+    "src/userscript/report/fidelity.ts"() {
+      "use strict";
+    }
+  });
+
+  // src/userscript/stabilize/stabilizer.ts
+  async function waitForReadiness(checkCancel, progress) {
+    progress(4, "Stabilizing", "Waiting for preloader, fonts, images & network idle…");
+    const preDeadline = performance.now() + 2400;
+    while (performance.now() < preDeadline) {
+      checkCancel();
+      let blocking = false;
+      for (const el of document.querySelectorAll("div,section,aside")) {
+        if (el.id === "cs-host") continue;
+        const cs = getComputedStyle(el);
+        if (cs.position !== "fixed" || cs.display === "none" || parseFloat(cs.opacity) < 0.05) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85 && (parseInt(cs.zIndex, 10) || 0) >= 50 && cs.pointerEvents !== "none") {
+          blocking = true;
+          break;
+        }
+      }
+      if (!blocking) break;
+      await sleep(120);
+    }
+    document.querySelectorAll('img[loading="lazy"],iframe[loading="lazy"]').forEach((n) => {
+      ;
+      n.loading = "eager";
+    });
+    document.querySelectorAll("img[data-src],img[data-lazy-src]").forEach((el) => {
+      const img = el;
+      if (!img.currentSrc && !img.getAttribute("src")) {
+        img.src = img.dataset.src || img.dataset.lazySrc || "";
+      }
+    });
+    document.querySelectorAll("source[data-srcset]").forEach((el) => {
+      const s = el;
+      if (!s.getAttribute("srcset") && s.dataset.srcset) s.srcset = s.dataset.srcset;
+    });
+    try {
+      await Promise.race([document.fonts.ready, sleep(2500)]);
+    } catch {
+    }
+    await Promise.all(
+      Array.from(document.images).map(async (img) => {
+        if (!img.complete) {
+          await Promise.race([
+            new Promise((res) => {
+              img.addEventListener("load", () => res(), { once: true });
+              img.addEventListener("error", () => res(), { once: true });
+            }),
+            sleep(2800)
+          ]);
+        }
+        if (img.complete && img.naturalWidth > 0 && img.decode) {
+          try {
+            await Promise.race([img.decode(), sleep(600)]);
+          } catch {
+          }
+        }
+      })
+    );
+    await new Promise((resolve) => {
+      let lastResourceAt = performance.now();
+      let obs = null;
+      const start = performance.now();
+      try {
+        if (typeof PerformanceObserver !== "undefined") {
+          obs = new PerformanceObserver((list) => {
+            if (list.getEntries().length > 0) lastResourceAt = performance.now();
+          });
+          obs.observe({ entryTypes: ["resource"] });
+        }
+      } catch {
+      }
+      const tick = () => {
+        const now = performance.now();
+        if (now - start >= 3200 || now - lastResourceAt >= 800) {
+          try {
+            obs?.disconnect();
+          } catch {
+          }
+          resolve();
+          return;
+        }
+        setTimeout(tick, 100);
+      };
+      setTimeout(tick, 200);
+    });
+    await waitRaf2();
+  }
+  function stopSmoothScrollEngines() {
+    const w = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+    const restorers = [];
+    try {
+      const lenis = w.lenis || w.__lenis;
+      if (lenis && typeof lenis.stop === "function") {
+        lenis.stop();
+        restorers.push(() => {
+          try {
+            lenis.start?.();
+          } catch {
+          }
+        });
+      }
+    } catch {
+    }
+    try {
+      const loco = w.locoScroll || w.locomotive;
+      if (loco && typeof loco.stop === "function") {
+        loco.stop();
+        restorers.push(() => {
+          try {
+            loco.start?.();
+          } catch {
+          }
+        });
+      }
+    } catch {
+    }
+    return () => restorers.forEach((fn) => fn());
+  }
+  function simplifyPointsRdp(pts, epsilon = 2) {
+    if (pts.length <= 2) return pts;
+    const isChanged = (a, b) => Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.04 || a.transform !== b.transform || a.clipPath !== b.clipPath || a.filter !== b.filter || a.backgroundColor !== b.backgroundColor || JSON.stringify(a.cssVars || {}) !== JSON.stringify(b.cssVars || {});
+    const out = [pts[0]];
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (isChanged(pts[i], out[out.length - 1]) || pts[i].t - out[out.length - 1].t >= epsilon * 150) {
+        out.push(pts[i]);
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  async function stabilizePage(hooks, opts) {
+    const { doScroll, warmupSpeed, sampleUnknownAnimations, checkCancel, progress } = opts;
+    const origScrollX = window.scrollX;
+    const origScrollY = window.scrollY;
+    const htmlEl = document.documentElement;
+    const bodyEl = document.body;
+    const origHtmlScrollBehavior = htmlEl.style.scrollBehavior;
+    const origBodyScrollBehavior = bodyEl ? bodyEl.style.scrollBehavior : "";
+    htmlEl.style.scrollBehavior = "auto";
+    if (bodyEl) bodyEl.style.scrollBehavior = "auto";
+    detectRuntimeLibraries(hooks);
+    await waitForReadiness(checkCancel, progress);
+    const restoreSmooth = stopSmoothScrollEngines();
+    const revealedEls = /* @__PURE__ */ new WeakSet();
+    const unblurredEls = /* @__PURE__ */ new WeakSet();
+    const peakOpacity = /* @__PURE__ */ new WeakMap();
+    const sampledTracks = [];
+    const restoredFns = [];
+    let hoveredCleared = 0;
+    const markVisible = () => {
+      for (const el of document.querySelectorAll(
+        'div,section,article,main,header,footer,aside,nav,h1,h2,h3,h4,p,span,li,a,button,img,svg,circle,path,polyline,rect,[data-aos],[style*="opacity"],[style*="blur"]'
+      )) {
+        if (el.id === "cs-host" || isFullscreenOverlay(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.height > 1 && r.bottom > 0 && r.top < innerHeight) {
+          const cs = getComputedStyle(el);
+          const op = parseFloat(cs.opacity);
+          if (Number.isFinite(op)) {
+            const prev = peakOpacity.get(el) || 0;
+            if (op > prev) peakOpacity.set(el, op);
+            if (op >= 0.45) revealedEls.add(el);
+          }
+          if (!cs.filter || cs.filter === "none") unblurredEls.add(el);
+        }
+      }
+    };
+    const trackCandidates = [];
+    if (sampleUnknownAnimations) {
+      for (const el of document.querySelectorAll("section,article,div,img,svg,h1,h2,h3,p,a,button")) {
+        if (el.id === "cs-host" || el.closest("#cs-host") || isFullscreenOverlay(el)) continue;
+        const cs = getComputedStyle(el);
+        if (cs.willChange && cs.willChange !== "auto" || el.hasAttribute("style") || parseFloat(cs.opacity) < 0.05 || cs.transform !== "none") {
+          if (trackCandidates.length < 180) {
+            trackCandidates.push({ el, selector: stableCssSelector(el), points: [] });
+          }
+        }
+      }
+    }
+    const sampleCandidates = (scrollY) => {
+      for (const tc of trackCandidates) {
+        if (!tc.el.isConnected) continue;
+        const cs = getComputedStyle(tc.el);
+        const hStyle = tc.el.style;
+        const cssVars = {};
+        if (hStyle) {
+          for (let i = 0; i < hStyle.length; i++) {
+            const prop = hStyle[i];
+            if (prop.startsWith("--")) cssVars[prop] = hStyle.getPropertyValue(prop).trim();
+          }
+        }
+        tc.points.push({
+          t: Math.round(scrollY),
+          opacity: r2(parseFloat(cs.opacity)),
+          transform: cs.transform,
+          clipPath: cs.clipPath === "none" ? void 0 : cs.clipPath,
+          filter: cs.filter === "none" ? void 0 : cs.filter,
+          backgroundColor: cs.backgroundColor,
+          cssVars: Object.keys(cssVars).length ? cssVars : void 0
+        });
+      }
+    };
+    if (doScroll) {
+      const se = document.scrollingElement || htmlEl;
+      const stepRatio = warmupSpeed === "thorough" ? 0.35 : warmupSpeed === "fast" ? 0.95 : 0.75;
+      const stepWait = warmupSpeed === "thorough" ? 120 : warmupSpeed === "fast" ? 35 : 70;
+      const maxY = () => Math.max(0, se.scrollHeight - window.innerHeight);
+      window.scrollTo({ left: origScrollX, top: 0, behavior: "instant" });
+      await waitRaf2();
+      markVisible();
+      sampleCandidates(0);
+      let y = 0;
+      for (let i = 0; i < 240; i++) {
+        checkCancel();
+        const mY = maxY();
+        if (i > 0 && y >= mY - 1) break;
+        y = Math.min(y + Math.max(120, Math.floor(window.innerHeight * stepRatio)), mY);
+        window.scrollTo({ left: origScrollX, top: y, behavior: "instant" });
+        try {
+          window.dispatchEvent(new Event("scroll"));
+        } catch {
+        }
+        await waitRaf2();
+        markVisible();
+        sampleCandidates(y);
+        await sleep(stepWait);
+        if (y >= mY - 1 && maxY() <= mY + 1) break;
+      }
+      window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      try {
+        window.dispatchEvent(new Event("scroll"));
+      } catch {
+      }
+      await waitRaf2();
+      await sleep(120);
+    }
+    for (const tc of trackCandidates) {
+      if (tc.points.length < 2) continue;
+      const first = tc.points[0];
+      const varied = tc.points.some(
+        (p) => Math.abs((p.opacity ?? 1) - (first.opacity ?? 1)) > 0.05 || p.transform !== first.transform || p.clipPath !== first.clipPath || p.filter !== first.filter || JSON.stringify(p.cssVars || {}) !== JSON.stringify(first.cssVars || {})
+      );
+      if (varied) {
+        sampledTracks.push({
+          targetSelector: tc.selector,
+          kind: "scroll",
+          approximated: true,
+          points: simplifyPointsRdp(tc.points)
+        });
+      }
+    }
+    try {
+      const hovered = Array.from(document.querySelectorAll(":hover")).filter((el) => !el.closest("#cs-host"));
+      hoveredCleared = hovered.length;
+      for (const el of hovered) {
+        try {
+          el.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, clientX: -9999, clientY: -9999 }));
+          el.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, clientX: -9999, clientY: -9999 }));
+        } catch {
+        }
+      }
+      window.dispatchEvent(new PointerEvent("pointermove", { clientX: -9999, clientY: -9999, bubbles: true }));
+    } catch {
+    }
+    const waapiSnapshot = [];
+    const pausedAnims = [];
+    try {
+      for (let pass = 0; pass < 4; pass++) {
+        const anims = document.getAnimations();
+        let anyRunning = false;
+        for (const a of anims) {
+          const eff = a.effect;
+          const tgt = eff?.target;
+          if (!tgt || !(tgt instanceof Element) || tgt.id === "cs-host" || tgt.closest("#cs-host")) continue;
+          if (pass === 0 && eff && typeof eff.getKeyframes === "function") {
+            const t = eff.getComputedTiming();
+            const animName = a.animationName || a.id || "";
+            const kfs = eff.getKeyframes().map((kf) => {
+              const clean = {};
+              for (const [k, v] of Object.entries(kf)) {
+                if (k === "computedOffset" || k === "composite" || v === void 0) continue;
+                clean[k] = v;
+              }
+              return clean;
+            });
+            waapiSnapshot.push({
+              id: `WAAPI-${waapiSnapshot.length + 1}`,
+              targetSelector: stableCssSelector(tgt),
+              animationName: animName,
+              kind: animName ? "css-animation" : "waapi",
+              keyframes: kfs,
+              timing: {
+                duration: typeof t.duration === "number" ? t.duration : String(t.duration || 0),
+                delay: num(t.delay),
+                easing: String(eff.getTiming && eff.getTiming().easing || "linear"),
+                iterations: t.iterations === Infinity ? "Infinity" : num(t.iterations || 1),
+                fill: String(t.fill || "none"),
+                direction: String(t.direction || "normal")
+              }
+            });
+          }
+          if (a.playState === "running") {
+            anyRunning = true;
+            try {
+              const t = eff?.getComputedTiming();
+              if (t && t.iterations !== Infinity) {
+                a.finish();
+              } else {
+                a.pause();
+                pausedAnims.push(a);
+              }
+            } catch {
+              try {
+                a.pause();
+                pausedAnims.push(a);
+              } catch {
+              }
+            }
+          }
+        }
+        if (!anyRunning) break;
+      }
+    } catch {
+    }
+    try {
+      const w = typeof unsafeWindow !== "undefined" && unsafeWindow ? unsafeWindow : window;
+      const gsapObj = w.gsap;
+      if (gsapObj?.globalTimeline && typeof gsapObj.globalTimeline.pause === "function") {
+        const wasPaused = gsapObj.globalTimeline.paused ? gsapObj.globalTimeline.paused() : false;
+        if (!wasPaused) {
+          gsapObj.globalTimeline.pause();
+          restoredFns.push(() => {
+            try {
+              gsapObj.globalTimeline?.play?.();
+            } catch {
+            }
+          });
+        }
+      }
+    } catch {
+    }
+    await waitRaf2();
+    const scrollbarWidth = Math.max(0, window.innerWidth - htmlEl.clientWidth);
+    const layoutWidth = htmlEl.clientWidth || window.innerWidth;
+    const layoutHeight = Math.max(htmlEl.scrollHeight, bodyEl?.scrollHeight || 0, htmlEl.offsetHeight, bodyEl?.offsetHeight || 0);
+    const restore = () => {
+      restoredFns.forEach((f) => {
+        try {
+          f();
+        } catch {
+        }
+      });
+      pausedAnims.forEach((a) => {
+        try {
+          a.play();
+        } catch {
+        }
+      });
+      restoreSmooth();
+      window.scrollTo({ left: origScrollX, top: origScrollY, behavior: "instant" });
+      htmlEl.style.scrollBehavior = origHtmlScrollBehavior;
+      if (bodyEl) bodyEl.style.scrollBehavior = origBodyScrollBehavior;
+    };
+    return {
+      scrollbarWidth,
+      layoutWidth,
+      layoutHeight,
+      viewportHeight: window.innerHeight,
+      dpr: window.devicePixelRatio || 1,
+      origScrollX,
+      origScrollY,
+      waapiSnapshot,
+      sampledTracks,
+      revealedEls,
+      unblurredEls,
+      peakOpacity,
+      hoveredCleared,
+      restore
+    };
+  }
+  var init_stabilizer = __esm({
+    "src/userscript/stabilize/stabilizer.ts"() {
+      "use strict";
+      init_utils();
+      init_hooks();
+    }
+  });
+
+  // src/userscript/ui/panel.ts
+  function triggerFileDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    if (typeof GM_download === "function" && blob.size < 15 * 1024 * 1024) {
+      try {
+        GM_download({ url, name: filename });
+        setTimeout(() => URL.revokeObjectURL(url), 1e4);
+        return;
+      } catch {
+      }
+    }
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 6e3);
+  }
+  async function copyClipboard(text) {
+    try {
+      if (typeof GM_setClipboard === "function") {
+        GM_setClipboard(text, "text");
+        return true;
+      }
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function mountUserscriptUI(hooks) {
+    if (document.getElementById("cs-host")) return;
+    const host = document.createElement("div");
+    host.id = "cs-host";
+    host.style.cssText = "all:initial;position:fixed;right:0;bottom:0;width:0;height:0;z-index:2147483647;";
+    const sh = host.attachShadow({ mode: "closed" });
+    const savedSpeed = typeof GM_getValue === "function" ? GM_getValue("cs_warmupSpeed", "normal") : "normal";
+    const savedMode = typeof GM_getValue === "function" ? GM_getValue("cs_exportMode", "static") : "static";
+    sh.innerHTML = `<style>${UI_CSS}</style>
+  <button class="launcher" id="launcher" title="Open Component shelf Capture" aria-label="Component shelf Capture">
+    <svg viewBox="0 0 128 128" fill="none" aria-hidden="true"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg>
+  </button>
+  <div class="box hidden" id="box">
+    <div class="head">
+      <div class="mark"><svg viewBox="0 0 128 128" fill="none"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></div>
+      <div class="title-col">
+        <div class="title-top"><span class="name">Component shelf</span><span class="pill">v2.0</span></div>
+        <div class="host" id="hostname"></div>
+      </div>
+      <button class="close-btn" id="close" type="button" title="Minimize">×</button>
+    </div>
+    <div class="notice">Use only on sites you own or have permission to copy.</div>
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="snapshot">Snapshot</button>
+      <button type="button" class="tab-btn" data-tab="figma">Figma</button>
+      <button type="button" class="tab-btn" data-tab="aispec">AI Spec</button>
+      <button type="button" class="tab-btn" data-tab="code">Export Code</button>
+    </div>
+    <div class="body">
+      <div class="panel">
+        <div class="state"><span><i class="dot" id="dot"></i><span id="state">Ready</span></span><span class="pct" id="pct">0%</span></div>
+        <div class="track"><div class="bar" id="bar"></div></div>
+        <div class="detail" id="detail">Stabilizes fonts, images & animations before Snapshot, Figma, AI Spec, or Code Export.</div>
+      </div>
+
+      <div id="pane-snapshot" class="tab-pane">
+        <div class="seg" style="margin-bottom:8px">
+          <button type="button" id="mode-full" class="active">Full Page</button>
+          <button type="button" id="mode-view">Visible Viewport</button>
+        </div>
+        <div class="stats" style="margin-bottom:8px">
+          <div class="stat"><b id="s-el">0</b><span>Elements</span></div>
+          <div class="stat"><b id="s-tx">0</b><span>Text</span></div>
+          <div class="stat"><b id="s-im">0</b><span>Media</span></div>
+          <div class="stat"><b id="s-sv">0</b><span>Vectors</span></div>
+        </div>
+        <div class="opts">
+          <label class="opt-row"><span>Auto-scroll whole website &amp; stabilize</span><input type="checkbox" id="autoscroll" checked><span class="sw"></span></label>
+          <label class="opt-row"><span>Embed CORS-safe images</span><input type="checkbox" id="embed" checked><span class="sw"></span></label>
+          <label class="opt-row"><span>Tampermonkey GM proxy (blocked CDNs)</span><input type="checkbox" id="gmproxy"><span class="sw"></span></label>
+          <label class="opt-row"><span>Warm-up speed</span><select id="snap-speed"><option value="fast">Fast</option><option value="normal" selected>Normal</option><option value="thorough">Thorough</option></select></label>
+        </div>
+      </div>
+
+      <div id="pane-figma" class="tab-pane hidden">
+        <div class="opts">
+          <div style="font-size:11px;color:#475569">Export stabilized JSON with fixed-overlay frame, per-line text rects, baked transforms &amp; <code>figma-export-report.json</code> verification.</div>
+          <div class="pair">
+            <button class="chip" id="download" type="button" disabled>Download .json</button>
+            <button class="chip" id="copy" type="button" disabled>Copy JSON</button>
+          </div>
+          <button class="chip" id="dl-figma-report" type="button" disabled>Download figma-export-report.json</button>
+        </div>
+      </div>
+
+      <div id="pane-aispec" class="tab-pane hidden">
+        <div class="opts">
+          <div style="font-size:11px;color:#475569">Generates the complete Part A–J Markdown specification (composition, animations, interactions, responsive rules, asset registry).</div>
+          <button class="ai-btn" id="aispec" type="button" disabled>✦ Copy AI Agent Spec (.md)</button>
+          <button class="chip" id="dl-aispec" type="button" disabled>Download Spec (.md)</button>
+        </div>
+      </div>
+
+      <div id="pane-code" class="tab-pane hidden">
+        <div class="opts">
+          <label class="opt-row"><span>Build mode</span><select id="code-mode"><option value="static">Static (Cleanest &amp; Portable)</option><option value="live">Live (Keep Original JS)</option></select></label>
+          <label class="opt-row"><span>Assets</span><select id="asset-mode"><option value="local">Code + assets (ZIP)</option><option value="remote">Code only (Remote URLs)</option><option value="assets-only">Assets only (Preview Grid)</option></select></label>
+          <label class="opt-row"><span>Include @font-face fonts</span><input type="checkbox" id="opt-fonts" checked><span class="sw"></span></label>
+          <label class="opt-row"><span>Keep remote Google/Adobe Fonts</span><input type="checkbox" id="opt-gfonts" checked><span class="sw"></span></label>
+          <label class="opt-row"><span>Convert AVIF/WebP to PNG</span><input type="checkbox" id="opt-convert"><span class="sw"></span></label>
+          <label class="opt-row"><span>Remove trackers &amp; cookie banners</span><input type="checkbox" id="opt-clean" checked><span class="sw"></span></label>
+          <label class="opt-row"><span>Minify CSS &amp; JS</span><input type="checkbox" id="opt-minify"><span class="sw"></span></label>
+          <label class="opt-row"><span>Same-origin crawl depth</span><select id="opt-crawl"><option value="0" selected>0 (Current page)</option><option value="1">1 (Linked pages)</option><option value="2">2 (Up to 10 pages)</option></select></label>
+        </div>
+        <div id="code-summary" class="panel hidden" style="margin-top:8px;font-size:11px"></div>
+        <div id="assets-picker-wrap" class="panel hidden" style="margin-top:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+            <b style="font-size:11px">Select Assets</b>
+            <div style="display:flex;gap:4px">
+              <button type="button" class="chip" id="as-all" style="height:22px;padding:0 6px">All</button>
+              <button type="button" class="chip" id="as-img" style="height:22px;padding:0 6px">Images</button>
+              <button type="button" class="chip" id="as-none" style="height:22px;padding:0 6px">None</button>
+            </div>
+          </div>
+          <div class="asset-grid" id="asset-grid"></div>
+        </div>
+      </div>
+
+      <details id="log-details">
+        <summary style="cursor:pointer;font-size:11px;font-weight:600;color:#475569;display:flex;justify-content:space-between">
+          <span>Logs &amp; Warnings (<span id="log-count">0</span>)</span>
+          <button type="button" id="copy-logs" class="chip" style="height:20px;padding:0 6px;font-size:10px">Copy Log</button>
+        </summary>
+        <div class="log-box" id="log-box"></div>
+      </details>
+    </div>
+    <div class="footer">
+      <button class="primary-cta" id="scan" type="button">Run Snapshot &amp; Stabilize</button>
+      <div class="pair">
+        <button class="chip" id="export-code-btn" type="button">Export as Code</button>
+        <button class="chip" id="dl-zip-btn" type="button" disabled>Download ZIP</button>
+      </div>
+      <button class="chip hidden" id="preview-clone-btn" type="button">Preview Clone (Blob Iframe)</button>
+    </div>
+  </div>
+  <div class="preview-modal hidden" id="preview-modal">
+    <div class="preview-bar">
+      <span>Cloned Page Preview (Sandboxed Blob URL)</span>
+      <button type="button" class="chip" id="close-preview" style="height:24px;padding:0 10px">Close</button>
+    </div>
+    <iframe class="preview-frame" id="preview-frame" sandbox="allow-scripts"></iframe>
+  </div>`;
+    (document.documentElement || document.body).appendChild(host);
+    const $ = (id) => sh.getElementById(id);
+    $("hostname").textContent = location.hostname;
+    const hideHost = (on) => on ? host.style.setProperty("display", "none", "important") : host.style.removeProperty("display");
+    const speedEl = $("snap-speed");
+    speedEl.value = savedSpeed || "normal";
+    const codeModeEl = $("code-mode");
+    codeModeEl.value = savedMode || "static";
+    let busy = false;
+    let cancelled = false;
+    let captureMode = "full";
+    let snapshotResult = null;
+    let figmaReport = null;
+    let packagedResult = null;
+    let latestSpecMd = "";
+    let previewBlobUrl = null;
+    const logger = createLogger();
+    const syncLogs = () => {
+      const entries = logger.getEntries();
+      $("log-count").textContent = String(entries.length);
+      $("log-box").textContent = entries.map((e) => `[${e.time}] ${e.level.toUpperCase()}: ${e.message}`).join("\n");
+    };
+    const checkCancel = () => {
+      if (cancelled) throw new CancelError();
+    };
+    const progress = (pct, state, detail) => {
+      $("pct").textContent = `${Math.round(pct)}%`;
+      $("bar").style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      $("state").textContent = state;
+      if (detail !== void 0) $("detail").textContent = detail;
+      $("dot").classList.toggle("on", busy);
+    };
+    const tabBtns = Array.from(sh.querySelectorAll(".tab-btn"));
+    const panes = Array.from(sh.querySelectorAll(".tab-pane"));
+    const activateTab = (tab) => {
+      tabBtns.forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+      panes.forEach((p) => p.classList.toggle("hidden", p.id !== `pane-${tab}`));
+    };
+    tabBtns.forEach((b) => b.addEventListener("click", () => activateTab(b.dataset.tab || "snapshot")));
+    $("launcher").addEventListener("click", () => {
+      $("box").classList.remove("hidden");
+      $("launcher").classList.add("hidden");
+    });
+    $("close").addEventListener("click", () => {
+      $("box").classList.add("hidden");
+      $("launcher").classList.remove("hidden");
+    });
+    const syncCaptureScope = () => {
+      const full = captureMode === "full";
+      $("mode-full").classList.toggle("active", full);
+      $("mode-view").classList.toggle("active", !full);
+      $("autoscroll").checked = full;
+    };
+    $("mode-full").addEventListener("click", () => {
+      if (!busy) {
+        captureMode = "full";
+        syncCaptureScope();
+      }
+    });
+    $("mode-view").addEventListener("click", () => {
+      if (!busy) {
+        captureMode = "viewport";
+        syncCaptureScope();
+      }
+    });
+    $("autoscroll").addEventListener("change", () => {
+      if (!busy) {
+        captureMode = $("autoscroll").checked ? "full" : "viewport";
+        syncCaptureScope();
+      }
+    });
+    const readOptions = () => {
+      const speed = speedEl.value;
+      const mode = codeModeEl.value;
+      if (typeof GM_setValue === "function") {
+        try {
+          GM_setValue("cs_warmupSpeed", speed);
+          GM_setValue("cs_exportMode", mode);
+        } catch {
+        }
+      }
+      return {
+        mode,
+        assetMode: $("asset-mode").value,
+        includeFonts: $("opt-fonts").checked,
+        keepRemoteGoogleFonts: $("opt-gfonts").checked,
+        convertModernImages: $("opt-convert").checked,
+        removeTrackersAndBanners: $("opt-clean").checked,
+        minify: $("opt-minify").checked,
+        crawlDepth: parseInt($("opt-crawl").value, 10) || 0,
+        warmupSpeed: speed,
+        captureMode,
+        embedImages: $("embed").checked,
+        allowGmProxy: $("gmproxy").checked
+      };
+    };
+    async function runSnapshotScan() {
+      if (busy) return;
+      busy = true;
+      cancelled = false;
+      const opts = readOptions();
+      $("scan").textContent = "■ Cancel";
+      $("scan").classList.add("stop");
+      $("download").disabled = true;
+      $("copy").disabled = true;
+      $("aispec").disabled = true;
+      $("dl-aispec").disabled = true;
+      $("dl-figma-report").disabled = true;
+      let stabRestore = null;
+      try {
+        hideHost(true);
+        const stab = await stabilizePage(hooks, {
+          doScroll: opts.captureMode === "full",
+          warmupSpeed: opts.warmupSpeed,
+          sampleUnknownAnimations: false,
+          checkCancel,
+          progress
+        });
+        stabRestore = stab.restore;
+        progress(55, "Capturing DOM", "Building per-line text rects, baked transforms & Fixed overlays…");
+        const built = buildFigmaCaptureTree(stab, { viewOnly: opts.captureMode === "viewport", log: logger });
+        figmaReport = built.report;
+        const assetsMap = {};
+        if (opts.embedImages && built.assetUrls.size) {
+          progress(72, "Embedding images", `Fetching ${built.assetUrls.size} image(s)…`);
+          const urls = [...built.assetUrls];
+          for (let i = 0; i < urls.length; i++) {
+            checkCancel();
+            const u = urls[i];
+            try {
+              const { blob, contentType } = await gmFetchBlob(u, { timeoutMs: 15e3, retries: 1 });
+              if (blob.size <= 8 * 1024 * 1024) {
+                const dataUri = await new Promise((res, rej) => {
+                  const fr = new FileReader();
+                  fr.onload = () => res(String(fr.result || ""));
+                  fr.onerror = () => rej(fr.error);
+                  fr.readAsDataURL(blob);
+                });
+                assetsMap[u] = { dataUri, mime: contentType || blob.type, bytes: blob.size };
+              }
+            } catch (e) {
+              if (opts.allowGmProxy || !/^https:\/\//i.test(u)) {
+                assetsMap[u] = { error: e instanceof Error ? e.message : String(e) };
+              }
+            }
+            progress(72 + Math.round((i + 1) / urls.length * 18), "Embedding images", `${i + 1}/${urls.length}`);
+          }
+        }
+        const payload = {
+          format: CAPTURE_FORMAT,
+          version: 2,
+          source: {
+            url: location.href,
+            origin: location.origin,
+            title: document.title,
+            language: document.documentElement.lang || null,
+            capturedAt: (/* @__PURE__ */ new Date()).toISOString(),
+            viewport: { width: stab.layoutWidth, height: stab.viewportHeight }
+          },
+          canvas: {
+            width: Math.round(stab.layoutWidth * stab.dpr),
+            height: Math.round(stab.layoutHeight * stab.dpr),
+            devicePixelRatio: stab.dpr,
+            unit: "px"
+          },
+          metadata: {
+            captureMode: opts.captureMode === "full" ? "full-page-deep" : "viewport",
+            scannerVersion: SCANNER_VERSION,
+            elementCount: built.stats.elements,
+            textCount: built.stats.text,
+            imageCount: built.stats.images,
+            svgCount: built.stats.svg,
+            imagesEmbedded: opts.embedImages,
+            notes: `Scrollbar width=${stab.scrollbarWidth}px, layoutWidth=${stab.layoutWidth}px, |dx|>1px deviations=${built.report.deviationsOver1Px.length}`
+          },
+          assets: assetsMap,
+          document: built.documentNode
+        };
+        progress(92, "Analyzing Spec", "Generating Part A–J AI Design Spec…");
+        latestSpecMd = buildSiteAnalysisAndSpec(payload, hooks, stab);
+        snapshotResult = payload;
+        $("s-el").textContent = built.stats.elements.toLocaleString();
+        $("s-tx").textContent = built.stats.text.toLocaleString();
+        $("s-im").textContent = built.stats.images.toLocaleString();
+        $("s-sv").textContent = built.stats.svg.toLocaleString();
+        $("download").disabled = false;
+        $("copy").disabled = false;
+        $("aispec").disabled = false;
+        $("dl-aispec").disabled = false;
+        $("dl-figma-report").disabled = false;
+        if (built.report.deviationsOver1Px.length > 0) {
+          logger.warn(`${built.report.deviationsOver1Px.length} node(s) deviated >1px from DOM rect; see figma-export-report.json.`);
+        }
+        if (built.report.missingFonts.length > 0) {
+          logger.warn(`${built.report.missingFonts.length} font face(s) not loaded in browser: ${built.report.missingFonts.map((f) => f.family).join(", ")}`);
+        }
+        progress(100, "Snapshot ready", `${stab.layoutHeight}px tall · ${built.stats.elements} nodes · ${built.report.deviationsOver1Px.length} >1px deviations`);
+      } catch (e) {
+        if (e instanceof CancelError) {
+          progress(0, "Cancelled", "Snapshot stopped.");
+        } else {
+          const msg = e instanceof Error ? e.message : String(e);
+          logger.error(`Snapshot failed: ${msg}`);
+          progress(0, "Failed", msg);
+        }
+      } finally {
+        stabRestore?.();
+        hideHost(false);
+        busy = false;
+        $("scan").textContent = "Run Snapshot & Stabilize";
+        $("scan").classList.remove("stop");
+        $("dot").classList.remove("on");
+        syncLogs();
+      }
+    }
+    async function runExportAsCode() {
+      if (busy) return;
+      busy = true;
+      cancelled = false;
+      activateTab("code");
+      const opts = readOptions();
+      $("scan").textContent = "■ Cancel";
+      $("scan").classList.add("stop");
+      $("dl-zip-btn").disabled = true;
+      $("preview-clone-btn").classList.add("hidden");
+      $("code-summary").classList.add("hidden");
+      $("assets-picker-wrap").classList.add("hidden");
+      let stabRestore = null;
+      try {
+        hideHost(true);
+        const stab = await stabilizePage(hooks, {
+          doScroll: true,
+          warmupSpeed: opts.warmupSpeed,
+          sampleUnknownAnimations: opts.mode === "static",
+          checkCancel,
+          progress
+        });
+        stabRestore = stab.restore;
+        progress(40, "Recording interactions", "Probing safe tabs/toggles & DOM diffs…");
+        const interactions = opts.mode === "static" ? await recordSafeInteractions() : [];
+        progress(48, "Discovering assets", "Scanning DOM, CSS, srcset, icons & performance resources…");
+        const registry = new AssetRegistry();
+        registry.discoverFromDocument(opts.includeFonts);
+        progress(55, "Extracting CSS", "Reading CSSOM, adoptedStyleSheets, @import & @font-face…");
+        const cssRes = await extractAllCss(registry, {
+          assetMode: opts.assetMode,
+          includeFonts: opts.includeFonts,
+          keepRemoteGoogleFonts: opts.keepRemoteGoogleFonts,
+          minify: opts.minify,
+          log: logger
+        });
+        progress(62, "Downloading assets", `Fetching ${registry.getAllEntries().length} discovered asset(s)…`);
+        await registry.downloadAll({
+          assetMode: opts.assetMode,
+          includeFonts: opts.includeFonts,
+          convertModernImages: opts.convertModernImages,
+          checkCancel,
+          progress,
+          log: logger
+        });
+        const finalCssRes = opts.assetMode === "local" ? await extractAllCss(registry, {
+          assetMode: "local",
+          includeFonts: opts.includeFonts,
+          keepRemoteGoogleFonts: opts.keepRemoteGoogleFonts,
+          minify: opts.minify,
+          log: logger
+        }) : cssRes;
+        progress(84, "Generating HTML & JS", "Serializing stabilized DOM & animation runtime…");
+        const animRes = buildAnimationsExport(hooks, stab, interactions, { mode: opts.mode, minify: opts.minify });
+        const htmlRes = serializeStabilizedHtml(registry, {
+          mode: opts.mode,
+          assetMode: opts.assetMode,
+          usedDataVAttrs: finalCssRes.usedDataVAttrs,
+          googleFontLinks: finalCssRes.googleFontLinks,
+          removeTrackersAndBanners: opts.removeTrackersAndBanners,
+          log: logger
+        });
+        const previewHtmlRes = serializeStabilizedHtml(registry, {
+          mode: opts.mode,
+          assetMode: "remote",
+          usedDataVAttrs: finalCssRes.usedDataVAttrs,
+          googleFontLinks: finalCssRes.googleFontLinks,
+          removeTrackersAndBanners: opts.removeTrackersAndBanners,
+          inlineCssText: finalCssRes.cssText,
+          inlineJsText: animRes.scriptJs,
+          log: logger
+        });
+        progress(87, "Fidelity self-check", "Testing clone in sandboxed iframe & scoring…");
+        const fidelity = await runFidelitySelfCheck({
+          mode: opts.mode,
+          assetMode: opts.assetMode,
+          cssRes: finalCssRes,
+          htmlRes,
+          animRes,
+          assets: registry.getAllEntries(),
+          hooks,
+          previewHtml: previewHtmlRes.html,
+          log: logger
+        });
+        const selectedIds = new Set(registry.getAllEntries().filter((e) => e.selected).map((e) => e.id));
+        packagedResult = await packageSiteZip({
+          htmlRes,
+          cssRes: finalCssRes,
+          animRes,
+          fidelity,
+          assets: registry,
+          selectedAssetIds: selectedIds,
+          assetsOnly: opts.assetMode === "assets-only",
+          includeAssetsInZip: opts.assetMode === "local",
+          crawlDepth: opts.crawlDepth,
+          previewHtml: previewHtmlRes.html,
+          checkCancel,
+          progress,
+          log: logger
+        });
+        const sumEl = $("code-summary");
+        sumEl.classList.remove("hidden");
+        sumEl.innerHTML = `<strong>Fidelity Score: ${fidelity.scores.overall}/100</strong> (Layout ${fidelity.scores.layout}, Typo ${fidelity.scores.typography}, Assets ${fidelity.scores.assets}, Anim ${fidelity.scores.animations})<br/>
+        Sheets: ${fidelity.counts.stylesheetsRecovered}/${fidelity.counts.stylesheetsFound} · Assets: ${fidelity.counts.imagesDownloaded}/${fidelity.counts.imagesFound} · ZIP: ${packagedResult.zipSizeMb} MB
+        ${packagedResult.sizeWarning ? `<div style="color:#b45309;margin-top:4px">${packagedResult.sizeWarning}</div>` : ""}`;
+        if (opts.assetMode === "assets-only") {
+          const grid = $("asset-grid");
+          grid.innerHTML = "";
+          $("assets-picker-wrap").classList.remove("hidden");
+          for (const a of packagedResult.assets) {
+            const card = document.createElement("label");
+            card.className = "asset-card";
+            const previewSrc = a.dataUri || a.bestQualityUrl;
+            card.innerHTML = `<input type="checkbox" data-aid="${a.id}" ${a.selected ? "checked" : ""}/>
+            ${a.category === "images" || a.category === "svg" ? `<img src="${previewSrc}" alt="" loading="lazy"/>` : `<div style="height:42px;display:grid;place-items:center;background:#f1f5f9">${a.ext.toUpperCase()}</div>`}
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${a.localPath.split("/").pop() || a.id}</span>`;
+            const chk = card.querySelector("input");
+            chk.addEventListener("change", () => {
+              a.selected = chk.checked;
+            });
+            grid.appendChild(card);
+          }
+        }
+        $("dl-zip-btn").disabled = !packagedResult.zipBlob;
+        $("preview-clone-btn").classList.remove("hidden");
+        progress(100, "Code export ready", `Fidelity ${fidelity.scores.overall}/100 · ${packagedResult.zipSizeMb} MB ZIP ready`);
+      } catch (e) {
+        if (e instanceof CancelError) {
+          progress(0, "Cancelled", "Code export stopped.");
+        } else {
+          const msg = e instanceof Error ? e.message : String(e);
+          logger.error(`Code export failed: ${msg}`);
+          progress(0, "Failed", msg);
+        }
+      } finally {
+        stabRestore?.();
+        hideHost(false);
+        busy = false;
+        $("scan").textContent = "Run Snapshot & Stabilize";
+        $("scan").classList.remove("stop");
+        $("dot").classList.remove("on");
+        syncLogs();
+      }
+    }
+    $("scan").addEventListener("click", () => {
+      if (busy) cancelled = true;
+      else void runSnapshotScan();
+    });
+    $("export-code-btn").addEventListener("click", () => {
+      if (!busy) void runExportAsCode();
+    });
+    $("dl-zip-btn").addEventListener("click", () => {
+      if (packagedResult?.zipBlob) {
+        triggerFileDownload(packagedResult.zipBlob, `${location.hostname}-export-${Date.now()}.zip`);
+      }
+    });
+    $("preview-clone-btn").addEventListener("click", () => {
+      if (!packagedResult) return;
+      if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = URL.createObjectURL(new Blob([packagedResult.previewHtml], { type: "text/html" }));
+      $("preview-frame").src = previewBlobUrl;
+      $("preview-modal").classList.remove("hidden");
+    });
+    $("close-preview").addEventListener("click", () => {
+      $("preview-modal").classList.add("hidden");
+      if (previewBlobUrl) {
+        URL.revokeObjectURL(previewBlobUrl);
+        previewBlobUrl = null;
+      }
+    });
+    $("as-all").addEventListener("click", () => {
+      sh.querySelectorAll('#asset-grid input[type="checkbox"]').forEach((c) => {
+        c.checked = true;
+        c.dispatchEvent(new Event("change"));
+      });
+    });
+    $("as-none").addEventListener("click", () => {
+      sh.querySelectorAll('#asset-grid input[type="checkbox"]').forEach((c) => {
+        c.checked = false;
+        c.dispatchEvent(new Event("change"));
+      });
+    });
+    $("as-img").addEventListener("click", () => {
+      const entries = new Map((packagedResult?.assets || []).map((a) => [a.id, a]));
+      sh.querySelectorAll('#asset-grid input[type="checkbox"]').forEach((c) => {
+        const a = entries.get(c.dataset.aid || "");
+        c.checked = Boolean(a && (a.category === "images" || a.category === "svg"));
+        c.dispatchEvent(new Event("change"));
+      });
+    });
+    $("download").addEventListener("click", () => {
+      if (!snapshotResult) return;
+      triggerFileDownload(new Blob([JSON.stringify(snapshotResult)], { type: "application/json" }), `component-shelf-${location.hostname}-${Date.now()}.json`);
+    });
+    $("copy").addEventListener("click", async () => {
+      if (!snapshotResult) return;
+      const raw = JSON.stringify(snapshotResult);
+      const ok = await copyClipboard(raw);
+      progress(100, ok ? "Copied JSON" : "Clipboard unavailable", ok ? `${(raw.length / (1024 * 1024)).toFixed(2)} MB copied.` : "Use Download .json instead.");
+    });
+    $("dl-figma-report").addEventListener("click", () => {
+      if (!figmaReport) return;
+      triggerFileDownload(new Blob([JSON.stringify(figmaReport, null, 2)], { type: "application/json" }), `figma-export-report-${location.hostname}.json`);
+    });
+    $("aispec").addEventListener("click", async () => {
+      if (!latestSpecMd) return;
+      const ok = await copyClipboard(latestSpecMd);
+      if (ok) progress(100, `Copied AI Spec (${(latestSpecMd.length / 1024).toFixed(1)} KB)`, "Paste into Antigravity / Cursor / Claude.");
+      else triggerFileDownload(new Blob([latestSpecMd], { type: "text/markdown" }), `${location.hostname}-design-spec.md`);
+    });
+    $("dl-aispec").addEventListener("click", () => {
+      if (!latestSpecMd) return;
+      triggerFileDownload(new Blob([latestSpecMd], { type: "text/markdown" }), `${location.hostname}-design-spec.md`);
+    });
+    $("copy-logs").addEventListener("click", async (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const ok = await copyClipboard($("log-box").textContent || "");
+      if (ok) progress(100, "Logs copied", "Warning/error log copied to clipboard.");
+    });
+    if (/^(aaryanbanskota\.github\.io|localhost|127\.0\.0\.1)$/i.test(location.hostname)) {
+      document.documentElement.dataset.csUserscriptVersion = SCANNER_VERSION;
+    }
+    window.addEventListener("message", (ev) => {
+      if (!ev.data || typeof ev.data !== "object") return;
+      if (ev.data.type === "CS_USERSCRIPT_PING") {
+        window.postMessage({ type: "CS_USERSCRIPT_PONG", version: SCANNER_VERSION }, "*");
+      } else if (ev.data.type === "CS_OPEN_SCANNER") {
+        $("box").classList.remove("hidden");
+        $("launcher").classList.add("hidden");
+      }
+    });
+    void sleep(0);
+  }
+  var SCANNER_VERSION, UI_CSS;
+  var init_panel = __esm({
+    "src/userscript/ui/panel.ts"() {
+      "use strict";
+      init_types();
+      init_recorder();
+      init_registry();
+      init_extractor();
+      init_captureTree();
+      init_htmlSerializer();
+      init_packager();
+      init_agentSpec2();
+      init_fidelity();
+      init_stabilizer();
+      init_utils();
+      SCANNER_VERSION = "2.0.0";
+      UI_CSS = `
+:host{all:initial}
+*{box-sizing:border-box}
+.hidden{display:none!important}
+.launcher{
+  position:fixed;right:20px;bottom:20px;width:48px;height:48px;display:grid;place-items:center;
+  border:1px solid rgba(15,23,42,.12);border-radius:14px;cursor:pointer;padding:0;
+  background:#ffffff;color:#0f172a;
+  box-shadow:0 12px 30px rgba(15,23,42,.16),0 2px 6px rgba(15,23,42,.08);
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,border-color .16s ease;
+}
+.launcher svg{width:32px;height:32px;display:block}
+.launcher:hover{transform:translateY(-2px) scale(1.03);border-color:#0f172a;box-shadow:0 16px 36px rgba(15,23,42,.2)}
+.box{
+  position:fixed;right:20px;bottom:20px;width:396px;max-height:calc(100vh - 36px);background:#ffffff;color:#0f172a;
+  border:1px solid #e2e8f0;border-radius:16px;display:flex;flex-direction:column;
+  box-shadow:0 24px 60px rgba(15,23,42,.16),0 4px 16px rgba(15,23,42,.06);
+  font:12.5px/1.45 'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+  overflow:hidden;-webkit-font-smoothing:antialiased;
+}
+.head{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#ffffff;border-bottom:1px solid #f1f5f9;flex-shrink:0}
+.mark{width:28px;height:28px;border-radius:8px;background:#ffffff;border:1px solid #e2e8f0;display:grid;place-items:center;flex-shrink:0;overflow:hidden}
+.mark svg{width:22px;height:22px;display:block}
+.title-col{min-width:0;flex:1}
+.title-top{display:flex;align-items:center;gap:6px}
+.name{font-weight:700;font-size:13px;letter-spacing:-.01em;color:#0f172a}
+.pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:600;background:#eff6ff;border:1px solid #bfdbfe;color:#0284c7}
+.host{font-size:10.5px;color:#64748b;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.close-btn{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:15px;cursor:pointer}
+.close-btn:hover{background:#f1f5f9;color:#0f172a}
+.notice{padding:6px 14px;background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:10.5px;font-weight:500;flex-shrink:0}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 14px 0;background:#ffffff;flex-shrink:0}
+.tab-btn{border:1px solid #e2e8f0;border-radius:8px;padding:6px 4px;background:#f8fafc;color:#64748b;font:600 11px/1.1 inherit;cursor:pointer;text-align:center}
+.tab-btn.active{background:#0f172a;color:#ffffff;border-color:#0f172a}
+.body{padding:11px 14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto;flex:1}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:3px;border-radius:10px;background:#f1f5f9;border:1px solid #e2e8f0}
+.seg button{border:0;border-radius:7px;padding:5px 8px;background:transparent;color:#64748b;font:500 11px/1.2 inherit;cursor:pointer}
+.seg button.active{background:#ffffff;color:#0f172a;font-weight:600;box-shadow:0 1px 2px rgba(15,23,42,.08)}
+.panel{padding:10px 11px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:11px}
+.state{display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:11.5px;color:#0f172a}
+.pct{padding:1px 7px;border-radius:99px;background:#ffffff;border:1px solid #e2e8f0;color:#0284c7;font-size:10.5px;font-weight:600}
+.track{height:6px;border-radius:99px;background:#e2e8f0;margin:7px 0 6px;overflow:hidden}
+.bar{height:100%;width:0;background:linear-gradient(90deg,#0d99ff,#38bdf8);border-radius:99px;transition:width .16s ease}
+.detail{font-size:10.5px;color:#64748b;min-height:22px;line-height:1.35}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:6px 7px}
+.stat b{display:block;font-size:13px;font-weight:700;color:#0f172a}
+.stat span{font-size:9.5px;color:#64748b}
+.opts{display:flex;flex-direction:column;gap:7px;padding:9px 11px;border-radius:11px;background:#f8fafc;border:1px solid #e2e8f0}
+.opt-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;font-weight:500;color:#1e293b;cursor:pointer;user-select:none}
+.opt-row input[type=checkbox]{position:absolute;opacity:0;width:0;height:0;pointer-events:none}
+.opt-row select{border:1px solid #cbd5e1;border-radius:6px;padding:3px 6px;font:500 11px inherit;background:#ffffff;color:#0f172a}
+.sw{position:relative;width:30px;height:17px;border-radius:99px;background:#cbd5e1;flex-shrink:0;transition:background .15s ease}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(15,23,42,.2);transition:transform .15s ease}
+.opt-row input:checked + .sw{background:#0d99ff}
+.opt-row input:checked + .sw::after{transform:translateX(13px)}
+.footer{padding:10px 14px 12px;border-top:1px solid #f1f5f9;background:#f8fafc;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+button.primary-cta{width:100%;height:35px;border:0;border-radius:9px;background:#0f172a;color:#ffffff;font:600 12px/1 inherit;cursor:pointer}
+button.primary-cta.stop{background:#dc2626}
+button.primary-cta:disabled,button.chip:disabled{opacity:.45;cursor:not-allowed}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button.chip{height:30px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font:500 11px/1 inherit;cursor:pointer}
+button.ai-btn{width:100%;height:30px;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:600;border-radius:8px;cursor:pointer}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:6px}
+.dot.on{background:#0d99ff;box-shadow:0 0 0 3px rgba(13,153,255,.2)}
+.log-box{max-height:110px;overflow-y:auto;background:#0f172a;color:#e2e8f0;font:10.5px/1.4 ui-monospace,monospace;padding:7px 9px;border-radius:8px;white-space:pre-wrap}
+.asset-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;max-height:160px;overflow-y:auto}
+.asset-card{border:1px solid #e2e8f0;border-radius:7px;padding:4px;background:#ffffff;font-size:9.5px;display:flex;flex-direction:column;gap:3px}
+.asset-card img{width:100%;height:42px;object-fit:contain;background:#f8fafc;border-radius:4px}
+.preview-modal{position:fixed;inset:24px;z-index:2147483647;background:#ffffff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 24px 80px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
+.preview-bar{display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:#0f172a;color:#ffffff;font:600 12px inherit}
+.preview-frame{flex:1;border:0;width:100%;background:#ffffff}
+`;
+    }
+  });
+
+  // src/userscript/index.ts
+  var require_index = __commonJS({
+    "src/userscript/index.ts"() {
+      init_hooks();
+      init_panel();
+      (() => {
+        "use strict";
+        if (typeof window === "undefined" || window.top !== window.self) return;
+        const hooks = installDocumentStartHooks();
+        const boot = () => {
+          if (!document.body && !document.documentElement) return;
+          mountUserscriptUI(hooks);
+        };
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", boot, { once: true });
+          window.addEventListener("load", boot, { once: true });
+        } else {
+          boot();
+        }
+      })();
+    }
+  });
+  require_index();
 })();

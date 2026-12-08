@@ -4,7 +4,7 @@
   "description": "Figma plugin and browser capture toolkit for inserting 1,975+ Auto Layout UI components and converting live websites into editable Figma layers or AI design specs.",
   "main": "code.js",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json && tsc -p tsconfig.userscript.json",
     "build": "npm run typecheck && node scripts/build.mjs",
     "test:capture": "node scripts/test-website-capture.mjs",
     "preview": "node preview/server.mjs"

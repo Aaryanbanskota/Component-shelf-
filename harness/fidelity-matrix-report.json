@@ -1,0 +1,939 @@
+[
+  {
+    "name": "01-component-shelf-local",
+    "category": "Scroll/Canvas/Horizontal-Rails",
+    "url": "http://127.0.0.1:40755/index.html",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 91/100 · 0.04 MB ZIP ready",
+      "summary": "Fidelity Score: 91/100 (Layout 100, Typo 95, Assets 95, Anim 78)\nSheets: 2/2 · Assets: 0/7 · ZIP: 0.04 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "12863px tall · 302 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1920,
+        "ssim": 0.9874,
+        "pixelDiffPct": 1.63,
+        "textMatch": false,
+        "textLenOrig": 2936,
+        "textLenClone": 3198,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      },
+      {
+        "width": 1440,
+        "ssim": 0.9847,
+        "pixelDiffPct": 1.77,
+        "textMatch": false,
+        "textLenOrig": 2936,
+        "textLenClone": 3198,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 1,
+              "pixelDiffPct": 0,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.9877,
+              "pixelDiffPct": 7.93,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.7898,
+              "pixelDiffPct": 25.58,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.6878,
+              "pixelDiffPct": 26.35,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.8227,
+              "pixelDiffPct": 22.9,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.9845,
+            "pixelDiffPct": 3.51,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 1024,
+        "ssim": 0.9854,
+        "pixelDiffPct": 1.75,
+        "textMatch": false,
+        "textLenOrig": 2936,
+        "textLenClone": 3198,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      },
+      {
+        "width": 810,
+        "ssim": 0.9838,
+        "pixelDiffPct": 1.73,
+        "textMatch": false,
+        "textLenOrig": 2904,
+        "textLenClone": 3166,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      },
+      {
+        "width": 390,
+        "ssim": 0.9714,
+        "pixelDiffPct": 2.89,
+        "textMatch": false,
+        "textLenOrig": 2904,
+        "textLenClone": 3166,
+        "maxDx": 1,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "02-rec-framer-photos",
+    "category": "Framer",
+    "url": "https://rec.framer.photos/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 90/100 · 0.04 MB ZIP ready",
+      "summary": "Fidelity Score: 90/100 (Layout 100, Typo 95, Assets 95, Anim 78)\nSheets: 8/8 · Assets: 0/29 · ZIP: 0.04 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "4359px tall · 314 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.8623,
+        "pixelDiffPct": 18.68,
+        "textMatch": true,
+        "textLenOrig": 1480,
+        "textLenClone": 1480,
+        "maxDx": 0,
+        "maxDy": 60,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 1,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9963,
+              "pixelDiffPct": 0.44,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.8677,
+              "pixelDiffPct": 42.29,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.6753,
+              "pixelDiffPct": 46.97,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.8832,
+              "pixelDiffPct": 11.39,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.935,
+              "pixelDiffPct": 3.17,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.996,
+            "pixelDiffPct": 0.46,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.6211,
+        "pixelDiffPct": 58.19,
+        "textMatch": false,
+        "textLenOrig": 1451,
+        "textLenClone": 1480,
+        "maxDx": 457,
+        "maxDy": 1188,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 1,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "03-nextjs-site",
+    "category": "Next.js",
+    "url": "https://nextjs.org/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 94/100 · 0.13 MB ZIP ready",
+      "summary": "Fidelity Score: 94/100 (Layout 100, Typo 95, Assets 95, Anim 94)\nSheets: 5/5 · Assets: 0/18 · ZIP: 0.13 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "6321px tall · 434 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.9839,
+        "pixelDiffPct": 1.05,
+        "textMatch": false,
+        "textLenOrig": 3848,
+        "textLenClone": 4010,
+        "maxDx": 1392,
+        "maxDy": 1648,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9427,
+              "pixelDiffPct": 3.29,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.875,
+              "pixelDiffPct": 15.98,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.8838,
+              "pixelDiffPct": 7.77,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.8894,
+              "pixelDiffPct": 6.24,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.9406,
+              "pixelDiffPct": 3.26,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.9427,
+            "pixelDiffPct": 3.29,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.9044,
+        "pixelDiffPct": 9.08,
+        "textMatch": true,
+        "textLenOrig": 3795,
+        "textLenClone": 3795,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "04-webflow-ix2",
+    "category": "Webflow IX2",
+    "url": "https://webflow.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 92/100 · 0.13 MB ZIP ready",
+      "summary": "Fidelity Score: 92/100 (Layout 88, Typo 95, Assets 95, Anim 94)\nSheets: 34/35 · Assets: 0/166 · ZIP: 0.13 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "8446px tall · 1088 nodes · 10 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 10,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.9237,
+        "pixelDiffPct": 16,
+        "textMatch": false,
+        "textLenOrig": 5252,
+        "textLenClone": 5445,
+        "maxDx": 0,
+        "maxDy": 0,
+        "brokenImagesOrig": 1,
+        "brokenImagesClone": 1,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.8015,
+              "pixelDiffPct": 84.49,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.7124,
+              "pixelDiffPct": 83.59,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.7989,
+              "pixelDiffPct": 90.67,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.8343,
+              "pixelDiffPct": 88.9,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.8516,
+              "pixelDiffPct": 91.79,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.8016,
+            "pixelDiffPct": 84.57,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.6021,
+        "pixelDiffPct": 46.42,
+        "textMatch": false,
+        "textLenOrig": 3671,
+        "textLenClone": 3978,
+        "maxDx": 523,
+        "maxDy": 197,
+        "brokenImagesOrig": 1,
+        "brokenImagesClone": 1,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "05-gsap-showcase",
+    "category": "GSAP+ScrollTrigger",
+    "url": "https://gsap.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 94/100 · 0.09 MB ZIP ready",
+      "summary": "Fidelity Score: 94/100 (Layout 100, Typo 95, Assets 95, Anim 94)\nSheets: 1/1 · Assets: 0/18 · ZIP: 0.09 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "9770px tall · 713 nodes · 4 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 4,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.8796,
+        "pixelDiffPct": 7.98,
+        "textMatch": false,
+        "textLenOrig": 2266,
+        "textLenClone": 2543,
+        "maxDx": 9,
+        "maxDy": 32,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 15,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.8443,
+              "pixelDiffPct": 10,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.8258,
+              "pixelDiffPct": 12.85,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.8097,
+              "pixelDiffPct": 14.09,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.7281,
+              "pixelDiffPct": 16.67,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.8151,
+              "pixelDiffPct": 13.42,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.8452,
+            "pixelDiffPct": 9.9,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.6587,
+        "pixelDiffPct": 26.58,
+        "textMatch": true,
+        "textLenOrig": 2159,
+        "textLenClone": 2159,
+        "maxDx": 5,
+        "maxDy": 1,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 15,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "06-nuxt-vue",
+    "category": "Vue/Nuxt",
+    "url": "https://nuxt.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 94/100 · 0.1 MB ZIP ready",
+      "summary": "Fidelity Score: 94/100 (Layout 100, Typo 95, Assets 95, Anim 94)\nSheets: 24/24 · Assets: 0/111 · ZIP: 0.1 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "7685px tall · 991 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.8853,
+        "pixelDiffPct": 7.49,
+        "textMatch": false,
+        "textLenOrig": 5453,
+        "textLenClone": 5688,
+        "maxDx": 1369,
+        "maxDy": 1342,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 1,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9569,
+              "pixelDiffPct": 4.6,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.9622,
+              "pixelDiffPct": 1.55,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.9228,
+              "pixelDiffPct": 2.62,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.9625,
+              "pixelDiffPct": 2.27,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.9714,
+              "pixelDiffPct": 0.9,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.9571,
+            "pixelDiffPct": 4.46,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.7151,
+        "pixelDiffPct": 12.84,
+        "textMatch": false,
+        "textLenOrig": 5300,
+        "textLenClone": 5329,
+        "maxDx": 348,
+        "maxDy": 4275,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 1,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "07-wordpress-org",
+    "category": "WordPress",
+    "url": "https://wordpress.org/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 94/100 · 0.13 MB ZIP ready",
+      "summary": "Fidelity Score: 94/100 (Layout 100, Typo 95, Assets 95, Anim 90)\nSheets: 30/30 · Assets: 0/56 · ZIP: 0.13 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "5266px tall · 320 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.8885,
+        "pixelDiffPct": 7.57,
+        "textMatch": false,
+        "textLenOrig": 3199,
+        "textLenClone": 3294,
+        "maxDx": 63,
+        "maxDy": 1,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 2,
+        "cloneConsoleErrors": 8,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9097,
+              "pixelDiffPct": 8.91,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.7866,
+              "pixelDiffPct": 11.4,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.5946,
+              "pixelDiffPct": 34.13,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.8701,
+              "pixelDiffPct": 6.99,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.8956,
+              "pixelDiffPct": 6.83,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.9097,
+            "pixelDiffPct": 8.91,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.6002,
+        "pixelDiffPct": 28.56,
+        "textMatch": true,
+        "textLenOrig": 3123,
+        "textLenClone": 3123,
+        "maxDx": 83,
+        "maxDy": 26,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 2,
+        "cloneConsoleErrors": 8,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "08-shopify-store",
+    "category": "Shopify",
+    "url": "https://www.allbirds.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 90/100 · 0.27 MB ZIP ready",
+      "summary": "Fidelity Score: 90/100 (Layout 100, Typo 95, Assets 95, Anim 78)\nSheets: 50/50 · Assets: 0/39 · ZIP: 0.27 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "3662px tall · 534 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.5173,
+        "pixelDiffPct": 75.56,
+        "textMatch": false,
+        "textLenOrig": 2902,
+        "textLenClone": 4163,
+        "maxDx": 1376,
+        "maxDy": 68,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 6,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.5976,
+              "pixelDiffPct": 90.66,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.5822,
+              "pixelDiffPct": 90.88,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.5951,
+              "pixelDiffPct": 82.55,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.3745,
+              "pixelDiffPct": 87.43,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.1279,
+              "pixelDiffPct": 91.76,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.5919,
+            "pixelDiffPct": 90.6,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.4963,
+        "pixelDiffPct": 85.57,
+        "textMatch": false,
+        "textLenOrig": 2536,
+        "textLenClone": 4043,
+        "maxDx": 727,
+        "maxDy": 14,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 6,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "09-styled-components",
+    "category": "CSS-in-JS React",
+    "url": "https://styled-components.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 90/100 · 0.13 MB ZIP ready",
+      "summary": "Fidelity Score: 90/100 (Layout 100, Typo 95, Assets 95, Anim 78)\nSheets: 6/6 · Assets: 0/13 · ZIP: 0.13 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "900px tall · 1194 nodes · 6 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 6,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.963,
+        "pixelDiffPct": 3.22,
+        "textMatch": true,
+        "textLenOrig": 4972,
+        "textLenClone": 4972,
+        "maxDx": 100,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9668,
+              "pixelDiffPct": 2.12,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.9653,
+              "pixelDiffPct": 2.3,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.9697,
+              "pixelDiffPct": 2.28,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.9691,
+              "pixelDiffPct": 2.58,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.9673,
+              "pixelDiffPct": 2.93,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": {
+            "ssim": 0.9644,
+            "pixelDiffPct": 3.03,
+            "comparedW": 1440,
+            "comparedH": 900
+          }
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.9679,
+        "pixelDiffPct": 5.48,
+        "textMatch": true,
+        "textLenOrig": 4985,
+        "textLenClone": 4985,
+        "maxDx": 101,
+        "maxDy": 0,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  },
+  {
+    "name": "10-webfonts-lazy",
+    "category": "Lazy Fonts & Images",
+    "url": "https://unsplash.com/",
+    "status": "verified",
+    "exportState": {
+      "state": "Code export ready",
+      "detail": "Fidelity 91/100 · 0 MB ZIP ready",
+      "summary": "Fidelity Score: 91/100 (Layout 100, Typo 90, Assets 95, Anim 90)\nSheets: 1/1 · Assets: 0/1 · ZIP: 0 MB"
+    },
+    "snapshotInfo": {
+      "state": "Snapshot ready",
+      "detail": "900px tall · 10 nodes · 0 >1px deviations"
+    },
+    "figmaDeviationsOver1Px": 0,
+    "viewportResults": [
+      {
+        "width": 1440,
+        "ssim": 0.9814,
+        "pixelDiffPct": 0.94,
+        "textMatch": false,
+        "textLenOrig": 74,
+        "textLenClone": 82,
+        "maxDx": 688,
+        "maxDy": 496,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 1,
+        "scrollCheck": {
+          "scrollSsims": [
+            {
+              "pct": 0,
+              "ssim": 0.9814,
+              "pixelDiffPct": 0.94,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 25,
+              "ssim": 0.9814,
+              "pixelDiffPct": 0.94,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 50,
+              "ssim": 0.9814,
+              "pixelDiffPct": 0.94,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 75,
+              "ssim": 0.9814,
+              "pixelDiffPct": 0.94,
+              "comparedW": 1440,
+              "comparedH": 900
+            },
+            {
+              "pct": 100,
+              "ssim": 0.9814,
+              "pixelDiffPct": 0.94,
+              "comparedW": 1440,
+              "comparedH": 900
+            }
+          ],
+          "hoverDiff": null
+        }
+      },
+      {
+        "width": 390,
+        "ssim": 0.9303,
+        "pixelDiffPct": 3.49,
+        "textMatch": false,
+        "textLenOrig": 74,
+        "textLenClone": 82,
+        "maxDx": 163,
+        "maxDy": 496,
+        "brokenImagesOrig": 0,
+        "brokenImagesClone": 0,
+        "cloneConsoleErrors": 0,
+        "scrollCheck": null
+      }
+    ]
+  }
+]

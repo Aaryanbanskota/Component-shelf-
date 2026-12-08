@@ -1,0 +1,311 @@
+import {
+  AnimationExportResult,
+  HookRegistry,
+  RecordedInteractionEffect,
+  StabilizeResult,
+} from '../types'
+import { sleep, stableCssSelector } from '../utils'
+
+/**
+ * Safely probes interactive controls (tabs, accordions, step pills, toggles)
+ * without triggering navigation, downloads, or clipboard writes, and records
+ * exact class/attribute diffs for script.js reproduction.
+ */
+export async function recordSafeInteractions(): Promise<RecordedInteractionEffect[]> {
+  const out: RecordedInteractionEffect[] = []
+  const origOpen = window.open
+  const origScrollTo = window.scrollTo.bind(window)
+  const origY = window.scrollY
+
+  const candidates = Array.from(
+    document.querySelectorAll('button,[role="tab"],[role="button"],summary,[data-pstep],[data-sstep],[data-browser],[aria-expanded],[aria-controls]')
+  ).filter((el) => {
+    if (el.closest('#cs-host') || el.closest('a[href]') || el.closest('form')) return false
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false
+    const txt = `${el.textContent || ''} ${el.id || ''}`
+    if (/install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss/i.test(txt)) {
+      return false
+    }
+    return (
+      el.getAttribute('role') === 'tab' ||
+      el.hasAttribute('data-pstep') ||
+      el.hasAttribute('data-sstep') ||
+      el.hasAttribute('data-browser') ||
+      el.hasAttribute('aria-controls') ||
+      el.hasAttribute('aria-expanded') ||
+      el.tagName === 'SUMMARY'
+    )
+  })
+
+  for (const el of candidates.slice(0, 14)) {
+    const trigSel = stableCssSelector(el)
+    if (!trigSel) continue
+    const prevActive = el.parentElement
+      ? Array.from(el.parentElement.children).find((c) => c.classList.contains('active') || c.getAttribute('aria-selected') === 'true')
+      : null
+
+    const attrChanges: RecordedInteractionEffect['attrChanges'] = []
+    const classAdded = new Set<string>()
+    const classRemoved = new Set<string>()
+    let targetSel = trigSel
+
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (!(m.target instanceof Element) || m.target.id === 'cs-host' || m.target.closest('#cs-host')) continue
+        if (m.attributeName === 'class') {
+          const oldCls = (m.oldValue || '').split(/\s+/).filter(Boolean)
+          const newCls = (typeof (m.target as HTMLElement).className === 'string' ? (m.target as HTMLElement).className : '')
+            .split(/\s+/)
+            .filter(Boolean)
+          newCls.filter((c) => !oldCls.includes(c)).forEach((c) => classAdded.add(c))
+          oldCls.filter((c) => !newCls.includes(c)).forEach((c) => classRemoved.add(c))
+          targetSel = stableCssSelector(m.target) || targetSel
+        } else if (m.attributeName) {
+          attrChanges.push({
+            name: m.attributeName,
+            from: m.oldValue,
+            to: m.target.getAttribute(m.attributeName),
+          })
+          targetSel = stableCssSelector(m.target) || targetSel
+        }
+      }
+    })
+
+    try {
+      window.open = () => null
+      window.scrollTo = (() => {}) as typeof window.scrollTo
+      mo.observe(document.body, {
+        subtree: true,
+        attributes: true,
+        attributeOldValue: true,
+        attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'hidden', 'data-state'],
+      })
+      ;(el as HTMLElement).click()
+      await sleep(30)
+    } catch {
+      // ignore click error
+    } finally {
+      mo.disconnect()
+      window.open = origOpen
+      window.scrollTo = origScrollTo
+    }
+
+    if (classAdded.size || classRemoved.size || attrChanges.length) {
+      out.push({
+        id: `INT-${out.length + 1}`,
+        triggerSelector: trigSel,
+        eventType: 'click',
+        targetSelector: targetSel,
+        classAdded: [...classAdded],
+        classRemoved: [...classRemoved],
+        attrChanges: attrChanges.slice(0, 6),
+      })
+    }
+
+    try {
+      if (prevActive && prevActive !== el) (prevActive as HTMLElement).click()
+      origScrollTo({ left: 0, top: origY, behavior: 'instant' as ScrollBehavior })
+    } catch {
+      // ignore restore failure
+    }
+  }
+
+  return out
+}
+
+/**
+ * Part 3.4: Produces animations.json (source of truth) and standalone script.js
+ * reproducing GSAP/ScrollTrigger, Lenis, WAAPI, CSS transitions, IntersectionObserver
+ * reveals, safe interactions, and approximated scroll-scrub tracks.
+ */
+export function buildAnimationsExport(
+  hooks: HookRegistry,
+  stab: StabilizeResult,
+  interactions: RecordedInteractionEffect[],
+  opts: { mode: 'static' | 'live'; minify: boolean }
+): AnimationExportResult {
+  const canvases = Array.from(document.querySelectorAll('canvas')).filter((c) => !c.closest('#cs-host')).length
+  const payload = {
+    generatedAt: new Date().toISOString(),
+    url: location.href,
+    layoutWidth: stab.layoutWidth,
+    layoutHeight: stab.layoutHeight,
+    libraries: hooks.libraries,
+    gsap: {
+      version: hooks.libraries.gsapVersion,
+      plugins: hooks.libraries.gsapPlugins,
+      timelines: hooks.gsapTimelines,
+      tweens: hooks.gsapTweens,
+      scrollTriggers: hooks.scrollTriggers,
+    },
+    waapi: stab.waapiSnapshot,
+    transitions: hooks.transitions,
+    intersectionReveals: hooks.intersectionReveals,
+    sampledApproximations: stab.sampledTracks,
+    interactions,
+    canvasesFlagged: canvases,
+  }
+
+  const animationsJson = JSON.stringify(payload, null, 2)
+
+  // Generate clean standalone script.js
+  const lines: string[] = [
+    '/* Generated by Component Shelf — Recorded Animation & Interaction Runtime */',
+    '(() => {',
+    '  "use strict";',
+    '  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;',
+  ]
+
+  // 1. GSAP / ScrollTrigger loader + replay (when detected)
+  if (hooks.gsapTweens.length > 0 || hooks.scrollTriggers.length > 0) {
+    const ver = hooks.libraries.gsapVersion || '3.12.5'
+    lines.push(
+      `  const initGsapReplay = () => {`,
+      `    if (!window.gsap || reduced) return;`,
+      `    if (window.ScrollTrigger) window.gsap.registerPlugin(window.ScrollTrigger);`,
+    )
+    for (const tw of hooks.gsapTweens.slice(0, 120)) {
+      if (!tw.targetSelector) continue
+      const vars = { ...tw.vars }
+      if (tw.scrollTrigger) vars.scrollTrigger = tw.scrollTrigger
+      if (tw.method === 'fromTo' && vars.from && vars.to) {
+        lines.push(`    try { window.gsap.fromTo(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars.from)}, ${JSON.stringify(vars.to)}); } catch (_) {}`)
+      } else {
+        const m = tw.method === 'from' || tw.method === 'set' ? tw.method : 'to'
+        lines.push(`    try { window.gsap.${m}(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars)}); } catch (_) {}`)
+      }
+    }
+    for (const st of hooks.scrollTriggers.slice(0, 60)) {
+      lines.push(`    try { if (window.ScrollTrigger) window.ScrollTrigger.create(${JSON.stringify(st.config)}); } catch (_) {}`)
+    }
+    lines.push('  };')
+    lines.push(
+      `  if (!window.gsap) {`,
+      `    const s1 = document.createElement("script");`,
+      `    s1.src = "https://cdn.jsdelivr.net/npm/gsap@${ver}/dist/gsap.min.js";`,
+      `    s1.onload = () => {`,
+      `      const s2 = document.createElement("script");`,
+      `      s2.src = "https://cdn.jsdelivr.net/npm/gsap@${ver}/dist/ScrollTrigger.min.js";`,
+      `      s2.onload = initGsapReplay;`,
+      `      document.head.appendChild(s2);`,
+      `    };`,
+      `    document.head.appendChild(s1);`,
+      `  } else { initGsapReplay(); }`
+    )
+  }
+
+  // 2. Lenis smooth scroll
+  if (hooks.libraries.lenis && opts.mode === 'static') {
+    lines.push(
+      '  if (!reduced && !window.Lenis) {',
+      '    const ls = document.createElement("script");',
+      '    ls.src = "https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js";',
+      '    ls.onload = () => { try { const l = new window.Lenis(); const raf = (t) => { l.raf(t); requestAnimationFrame(raf); }; requestAnimationFrame(raf); } catch (_) {} };',
+      '    document.head.appendChild(ls);',
+      '  }'
+    )
+  }
+
+  // 3. IntersectionObserver reveals
+  const ioWithAfter = hooks.intersectionReveals.filter((io) => io.after && io.targetSelector)
+  if (ioWithAfter.length > 0) {
+    lines.push(`  const ioItems = ${JSON.stringify(ioWithAfter.slice(0, 150))};`)
+    lines.push(
+      '  if ("IntersectionObserver" in window && !reduced) {',
+      '    for (const item of ioItems) {',
+      '      const el = document.querySelector(item.targetSelector);',
+      '      if (!el) continue;',
+      '      const obs = new IntersectionObserver((entries) => {',
+      '        for (const e of entries) {',
+      '          if (e.isIntersecting && item.after) {',
+      '            if (item.after.className) el.className = item.after.className;',
+      '            if (item.after.opacity) el.style.opacity = item.after.opacity;',
+      '            if (item.after.transform && item.after.transform !== "none") el.style.transform = item.after.transform;',
+      '            obs.unobserve(el);',
+      '          }',
+      '        }',
+      '      }, { threshold: item.threshold || 0, rootMargin: item.rootMargin || "0px" });',
+      '      obs.observe(el);',
+      '    }',
+      '  }'
+    )
+  }
+
+  // 4. WAAPI playback for standalone non-CSS animations
+  const pureWaapi = stab.waapiSnapshot.filter((w) => w.kind === 'waapi' && w.keyframes.length >= 2 && w.targetSelector)
+  if (pureWaapi.length > 0) {
+    lines.push(`  const waapiList = ${JSON.stringify(pureWaapi.slice(0, 80))};`)
+    lines.push(
+      '  if (!reduced) {',
+      '    for (const w of waapiList) {',
+      '      try {',
+      '        const el = document.querySelector(w.targetSelector);',
+      '        if (el && el.animate) el.animate(w.keyframes, { duration: Number(w.timing.duration) || 300, delay: w.timing.delay || 0, easing: w.timing.easing || "ease", iterations: w.timing.iterations === "Infinity" ? Infinity : (Number(w.timing.iterations) || 1), fill: w.timing.fill || "none" });',
+      '      } catch (_) {}',
+      '    }',
+      '  }'
+    )
+  }
+
+  // 5. Fallback scroll-scrubbed approximations (only when GSAP didn't cover them)
+  if (stab.sampledTracks.length > 0 && hooks.gsapTweens.length === 0) {
+    lines.push(`  const scrollTracks = ${JSON.stringify(stab.sampledTracks.slice(0, 80))};`)
+    lines.push(
+      '  if (!reduced && scrollTracks.length) {',
+      '    const applyTracks = () => {',
+      '      const y = window.scrollY;',
+      '      for (const tr of scrollTracks) {',
+      '        const el = document.querySelector(tr.targetSelector);',
+      '        if (!el || !tr.points.length) continue;',
+      '        let chosen = tr.points[0];',
+      '        for (const pt of tr.points) { if (y >= pt.t) chosen = pt; else break; }',
+      '        if (chosen.opacity !== undefined) el.style.opacity = String(chosen.opacity);',
+      '        if (chosen.transform && chosen.transform !== "none") el.style.transform = chosen.transform;',
+      '        if (chosen.cssVars) { for (const [k, v] of Object.entries(chosen.cssVars)) el.style.setProperty(k, v); }',
+      '      }',
+      '    };',
+      '    window.addEventListener("scroll", () => requestAnimationFrame(applyTracks), { passive: true });',
+      '  }'
+    )
+  }
+
+  // 6. Recorded interaction handlers
+  if (interactions.length > 0) {
+    lines.push(`  const interactions = ${JSON.stringify(interactions)};`)
+    lines.push(
+      '  for (const it of interactions) {',
+      '    const trig = document.querySelector(it.triggerSelector);',
+      '    const tgt = document.querySelector(it.targetSelector);',
+      '    if (!trig || !tgt) continue;',
+      '    trig.addEventListener(it.eventType || "click", () => {',
+      '      for (const c of it.classRemoved || []) tgt.classList.remove(c);',
+      '      for (const c of it.classAdded || []) tgt.classList.add(c);',
+      '      for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }',
+      '    });',
+      '  }'
+    )
+  }
+
+  lines.push('})();')
+
+  let scriptJs = lines.join('\n')
+  if (opts.minify) {
+    scriptJs = scriptJs.replace(/^\s+/gm, '').replace(/\n+/g, '\n')
+  }
+
+  return {
+    animationsJson,
+    scriptJs,
+    counts: {
+      gsapTweens: hooks.gsapTweens.length,
+      scrollTriggers: hooks.scrollTriggers.length,
+      waapi: stab.waapiSnapshot.length,
+      transitions: hooks.transitions.length,
+      intersectionReveals: hooks.intersectionReveals.length,
+      interactions: interactions.length,
+      approximated: hooks.gsapTweens.length === 0 ? stab.sampledTracks.length : 0,
+      canvases: canvases,
+    },
+  }
+}

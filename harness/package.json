@@ -1,0 +1,14 @@
+{
+  "name": "component-shelf-fidelity-harness",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "verify": "node verify-fidelity.mjs"
+  },
+  "dependencies": {
+    "jszip": "^3.10.1",
+    "playwright-core": "^1.50.0",
+    "pngjs": "^7.0.0"
+  }
+}
