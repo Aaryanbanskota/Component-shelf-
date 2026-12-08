@@ -1,10 +1,10 @@
 # Fidelity Verification Matrix Report
 
-Generated: 2026-12-08T14:45:39.635Z
+Generated: 2026-12-08T15:01:01.372Z
 
 | Site | Category | Status | 1440px SSIM | Pixel Diff % | Text Match | Max Box Δ | Broken Clone Imgs | Clone Errors | Figma >1px Devs |
 |---|---|---|---:|---:|:---:|---:|---:|---:|---:|
-| 01-component-shelf-local | Scroll/Canvas/Horizontal-Rails | verified | 98.47% | 1.77% | Δ-262ch | 0px | 0 | 0 | 0 |
+| 01-component-shelf-local | Scroll/Canvas/Horizontal-Rails | verified | 98.46% | 1.77% | Δ-262ch | 0px | 0 | 0 | 0 |
 | 02-rec-framer-photos | Framer | verified | 86.23% | 18.68% | Exact | 60px | 0 | 1 | 0 |
 | 03-nextjs-site | Next.js | verified | 98.39% | 1.05% | Δ-162ch | 1648px | 0 | 0 | 0 |
 | 04-webflow-ix2 | Webflow IX2 | verified | 92.37% | 16% | Δ-193ch | 0px | 1 | 0 | 10 |

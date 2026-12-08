@@ -2,7 +2,7 @@
   {
     "name": "01-component-shelf-local",
     "category": "Scroll/Canvas/Horizontal-Rails",
-    "url": "http://127.0.0.1:40755/index.html",
+    "url": "http://127.0.0.1:45455/index.html",
     "status": "verified",
     "exportState": {
       "state": "Code export ready",
@@ -17,7 +17,7 @@
     "viewportResults": [
       {
         "width": 1920,
-        "ssim": 0.9874,
+        "ssim": 0.9873,
         "pixelDiffPct": 1.63,
         "textMatch": false,
         "textLenOrig": 2936,
@@ -31,7 +31,7 @@
       },
       {
         "width": 1440,
-        "ssim": 0.9847,
+        "ssim": 0.9846,
         "pixelDiffPct": 1.77,
         "textMatch": false,
         "textLenOrig": 2936,
@@ -73,8 +73,8 @@
             },
             {
               "pct": 100,
-              "ssim": 0.8227,
-              "pixelDiffPct": 22.9,
+              "ssim": 0.8228,
+              "pixelDiffPct": 22.91,
               "comparedW": 1440,
               "comparedH": 900
             }
@@ -103,7 +103,7 @@
       },
       {
         "width": 810,
-        "ssim": 0.9838,
+        "ssim": 0.984,
         "pixelDiffPct": 1.73,
         "textMatch": false,
         "textLenOrig": 2904,
@@ -117,12 +117,12 @@
       },
       {
         "width": 390,
-        "ssim": 0.9714,
-        "pixelDiffPct": 2.89,
+        "ssim": 0.9716,
+        "pixelDiffPct": 2.85,
         "textMatch": false,
         "textLenOrig": 2904,
         "textLenClone": 3166,
-        "maxDx": 1,
+        "maxDx": 0,
         "maxDy": 0,
         "brokenImagesOrig": 0,
         "brokenImagesClone": 0,

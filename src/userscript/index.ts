@@ -19,4 +19,5 @@ import { mountUserscriptUI } from './ui/panel'
   } else {
     boot()
   }
+  window.addEventListener('pageshow', boot)
 })()

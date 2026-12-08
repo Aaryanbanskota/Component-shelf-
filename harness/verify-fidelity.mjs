@@ -177,6 +177,13 @@ async function runSingleSite(browser, siteSpec) {
     window.GM_setValue = () => {}
     window.GM_getValue = (_k, d) => d
     window.GM_download = ({ url, name }) => window.__csDownloads.push({ url, name })
+    const origAnchorClick = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download && this.href) {
+        window.__csDownloads.push({ url: this.href, name: this.download })
+      }
+      return origAnchorClick.apply(this, arguments)
+    }
     const origCreateObjectURL = URL.createObjectURL.bind(URL)
     window.__csBlobs = new Map()
     URL.createObjectURL = (blob) => {

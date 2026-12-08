@@ -10,13 +10,150 @@ import {
 } from '../types'
 import { gmFetchBlob, resolveUrl } from '../utils'
 
-declare const JSZip: new () => {
-  file(path: string, data: string | Uint8Array): void
-  folder(name: string): { file(path: string, data: string | Uint8Array): void }
-  generateAsync(
-    opts: { type: 'blob'; compression: 'DEFLATE'; compressionOptions: { level: number } },
-    onUpdate?: (meta: { percent: number }) => void
-  ): Promise<Blob>
+declare const unsafeWindow: Window | undefined
+declare const JSZip:
+  | (new () => {
+      file(path: string, data: string | Uint8Array): void
+      folder(name: string): { file(path: string, data: string | Uint8Array): void }
+      generateAsync(
+        opts: { type: 'blob'; compression: 'DEFLATE'; compressionOptions: { level: number } },
+        onUpdate?: (meta: { percent: number }) => void
+      ): Promise<Blob>
+    })
+  | undefined
+
+type JSZipCtor = NonNullable<typeof JSZip>
+
+function getJSZipCtor(): JSZipCtor | null {
+  if (typeof JSZip === 'function') return JSZip
+  const g = globalThis as unknown as Record<string, unknown>
+  if (typeof g.JSZip === 'function') return g.JSZip as JSZipCtor
+  if (typeof window !== 'undefined' && typeof (window as unknown as Record<string, unknown>).JSZip === 'function') {
+    return (window as unknown as Record<string, unknown>).JSZip as JSZipCtor
+  }
+  try {
+    if (typeof unsafeWindow !== 'undefined' && unsafeWindow && typeof (unsafeWindow as unknown as Record<string, unknown>).JSZip === 'function') {
+      return (unsafeWindow as unknown as Record<string, unknown>).JSZip as JSZipCtor
+    }
+  } catch {
+    // ignore cross-realm read error
+  }
+  return null
+}
+
+const CRC32_TABLE = (() => {
+  const t = new Uint32Array(256)
+  for (let i = 0; i < 256; i++) {
+    let c = i
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    t[i] = c >>> 0
+  }
+  return t
+})()
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff
+  for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+
+/** Zero-dependency PKZIP (method 0 STORE) builder used when CDN JSZip is unavailable/blocked. */
+function buildStoredZipBlob(files: Array<{ path: string; data: string | Uint8Array }>): Blob {
+  const enc = new TextEncoder()
+  const localParts: Uint8Array[] = []
+  const centralParts: Uint8Array[] = []
+  let offset = 0
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.path.replace(/^\/+/, ''))
+    const dataBytes = typeof f.data === 'string' ? enc.encode(f.data) : f.data
+    const crc = crc32(dataBytes)
+
+    const lh = new Uint8Array(30 + nameBytes.length)
+    const lv = new DataView(lh.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true) // UTF-8 filename flag
+    lv.setUint16(8, 0, true) // STORE
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, dataBytes.length, true)
+    lv.setUint32(22, dataBytes.length, true)
+    lv.setUint16(26, nameBytes.length, true)
+    lh.set(nameBytes, 30)
+    localParts.push(lh, dataBytes)
+
+    const ch = new Uint8Array(46 + nameBytes.length)
+    const cv = new DataView(ch.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint16(10, 0, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, dataBytes.length, true)
+    cv.setUint32(24, dataBytes.length, true)
+    cv.setUint16(28, nameBytes.length, true)
+    cv.setUint32(42, offset, true)
+    ch.set(nameBytes, 46)
+    centralParts.push(ch)
+
+    offset += lh.length + dataBytes.length
+  }
+
+  let centralSize = 0
+  for (const c of centralParts) centralSize += c.length
+  const eocd = new Uint8Array(22)
+  const ev = new DataView(eocd.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(8, files.length, true)
+  ev.setUint16(10, files.length, true)
+  ev.setUint32(12, centralSize, true)
+  ev.setUint32(16, offset, true)
+
+  return new Blob([...localParts, ...centralParts, eocd] as BlobPart[], { type: 'application/zip' })
+}
+
+export async function createZipBlobFromEntries(
+  files: Array<{ path: string; data: string | Uint8Array }>,
+  onProgress?: (pct: number) => void,
+  log?: LogCollector
+): Promise<Blob> {
+  const Ctor = getJSZipCtor()
+  if (Ctor) {
+    try {
+      const zip = new Ctor()
+      for (const f of files) zip.file(f.path, f.data)
+      return await zip.generateAsync(
+        { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
+        (meta) => onProgress?.(meta.percent)
+      )
+    } catch (e) {
+      log?.warn(`JSZip compression failed, using STORE fallback: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  } else {
+    log?.warn('JSZip @require unavailable; using built-in uncompressed ZIP fallback.')
+  }
+  onProgress?.(100)
+  return buildStoredZipBlob(files)
+}
+
+export async function buildAssetsOnlyZipBlob(assets: AssetEntry[], log?: LogCollector): Promise<Blob> {
+  const files: Array<{ path: string; data: string | Uint8Array }> = []
+  for (const a of assets) {
+    if (!a.selected) continue
+    if (a.bytes && a.localPath) {
+      files.push({ path: a.localPath, data: a.bytes })
+    } else if (a.dataUri) {
+      const idx = a.dataUri.indexOf(',')
+      if (idx > 0) {
+        const binStr = atob(a.dataUri.slice(idx + 1))
+        const bytes = new Uint8Array(binStr.length)
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+        files.push({ path: a.localPath || `assets/${a.category}/${a.id}.${a.ext}`, data: bytes })
+      }
+    }
+  }
+  return createZipBlobFromEntries(files, undefined, log)
 }
 
 export interface PackagedExportResult {
@@ -105,48 +242,51 @@ export async function packageSiteZip(opts: {
   const extraPages = assetsOnly ? [] : await crawlSameOriginPages(crawlDepth, assets, checkCancel, log)
   const allEntries = assets.getAllEntries()
 
-  let zipBlob: Blob | null = null
-  let zipSizeMb = 0
-  let sizeWarning: string | null = null
-
-  if (typeof JSZip === 'function') {
-    const zip = new JSZip()
-    if (assetsOnly) {
-      const chosen = allEntries.filter((e) => (!selectedAssetIds || selectedAssetIds.has(e.id)) && e.bytes)
-      for (const e of chosen) {
-        if (e.bytes && e.localPath) zip.file(e.localPath, e.bytes)
-      }
-    } else {
-      const siteFolder = zip.folder('site')
-      siteFolder.file('index.html', htmlRes.html)
-      siteFolder.file('styles.css', cssRes.cssText)
-      siteFolder.file('script.js', animRes.scriptJs)
-      siteFolder.file('animations.json', animRes.animationsJson)
-      siteFolder.file('fidelity-report.md', fidelity.markdown)
-      for (const ep of extraPages) siteFolder.file(ep.filename, ep.html)
-      if (includeAssetsInZip) {
-        for (const e of allEntries) {
-          if (e.bytes && e.localPath && e.status === 'downloaded') {
-            siteFolder.file(e.localPath, e.bytes)
-          }
+  const zipEntries: Array<{ path: string; data: string | Uint8Array }> = []
+  if (assetsOnly) {
+    const chosen = allEntries.filter((e) => !selectedAssetIds || selectedAssetIds.has(e.id))
+    for (const e of chosen) {
+      if (e.bytes && e.localPath) {
+        zipEntries.push({ path: e.localPath, data: e.bytes })
+      } else if (e.dataUri) {
+        const idx = e.dataUri.indexOf(',')
+        if (idx > 0) {
+          const binStr = atob(e.dataUri.slice(idx + 1))
+          const bytes = new Uint8Array(binStr.length)
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+          zipEntries.push({ path: e.localPath || `assets/${e.category}/${e.id}.${e.ext}`, data: bytes })
         }
       }
     }
-
-    progress(90, 'Bundling ZIP', 'Compressing files with JSZip…')
-    zipBlob = await zip.generateAsync(
-      { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
-      (meta) => {
-        progress(90 + Math.round(meta.percent * 0.09), 'Bundling ZIP', `${Math.round(meta.percent)}% compressed`)
-      }
-    )
-    zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2))
-    if (zipSizeMb > 25) {
-      sizeWarning = `Large ZIP archive (${zipSizeMb} MB). Consider switching to "Code only (Remote URLs)" or deselecting large media.`
-      log.warn(sizeWarning)
-    }
   } else {
-    log.error('JSZip @require failed to load; ZIP download unavailable.')
+    zipEntries.push(
+      { path: 'site/index.html', data: htmlRes.html },
+      { path: 'site/styles.css', data: cssRes.cssText },
+      { path: 'site/script.js', data: animRes.scriptJs },
+      { path: 'site/animations.json', data: animRes.animationsJson },
+      { path: 'site/fidelity-report.md', data: fidelity.markdown }
+    )
+    for (const ep of extraPages) zipEntries.push({ path: `site/${ep.filename}`, data: ep.html })
+    if (includeAssetsInZip) {
+      for (const e of allEntries) {
+        if (e.bytes && e.localPath && e.status === 'downloaded') {
+          zipEntries.push({ path: `site/${e.localPath}`, data: e.bytes })
+        }
+      }
+    }
+  }
+
+  progress(90, 'Bundling ZIP', 'Compressing files into ZIP…')
+  const zipBlob = await createZipBlobFromEntries(
+    zipEntries,
+    (pct) => progress(90 + Math.round(pct * 0.09), 'Bundling ZIP', `${Math.round(pct)}% compressed`),
+    log
+  )
+  const zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2))
+  let sizeWarning: string | null = null
+  if (zipSizeMb > 25) {
+    sizeWarning = `Large ZIP archive (${zipSizeMb} MB). Consider switching to "Code only (Remote URLs)" or deselecting large media.`
+    log.warn(sizeWarning)
   }
 
   return {

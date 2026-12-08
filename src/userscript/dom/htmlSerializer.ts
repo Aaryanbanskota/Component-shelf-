@@ -67,10 +67,8 @@ export function serializeStabilizedHtml(
 
   const clonedRoot = document.documentElement.cloneNode(true) as HTMLElement
 
-  // Remove our own userscript host from clone
-  clonedRoot.querySelector('#cs-host')?.remove()
-
   // Flatten open shadow roots via Declarative Shadow DOM (<template shadowrootmode="open">)
+  // BEFORE removing #cs-host so liveAll & cloneAll indices stay 1:1 aligned.
   const liveAll = Array.from(document.documentElement.querySelectorAll('*'))
   const cloneAll = Array.from(clonedRoot.querySelectorAll('*'))
   const len = Math.min(liveAll.length, cloneAll.length)
@@ -126,6 +124,9 @@ export function serializeStabilizedHtml(
       closedShadowRoots++
     }
   }
+
+  // Remove our own userscript host from clone
+  clonedRoot.querySelectorAll('#cs-host').forEach((n) => n.remove())
 
   // Clean head
   const head = clonedRoot.querySelector('head') || clonedRoot.insertBefore(document.createElement('head'), clonedRoot.firstChild)

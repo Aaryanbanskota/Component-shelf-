@@ -11,34 +11,33 @@ import { sleep, stableCssSelector } from '../utils'
  * without triggering navigation, downloads, or clipboard writes, and records
  * exact class/attribute diffs for script.js reproduction.
  */
-export async function recordSafeInteractions(): Promise<RecordedInteractionEffect[]> {
+export async function recordSafeInteractions(checkCancel?: () => void): Promise<RecordedInteractionEffect[]> {
   const out: RecordedInteractionEffect[] = []
   const origOpen = window.open
   const origScrollTo = window.scrollTo.bind(window)
+  const origPushState = history.pushState.bind(history)
+  const origReplaceState = history.replaceState.bind(history)
   const origY = window.scrollY
+  const beforeHref = location.href
 
   const candidates = Array.from(
-    document.querySelectorAll('button,[role="tab"],[role="button"],summary,[data-pstep],[data-sstep],[data-browser],[aria-expanded],[aria-controls]')
+    document.querySelectorAll('[role="tab"],summary,[data-pstep],[data-sstep],[data-browser],[aria-controls]')
   ).filter((el) => {
-    if (el.closest('#cs-host') || el.closest('a[href]') || el.closest('form')) return false
+    if (el.closest('#cs-host') || el.closest('a[href]') || el.closest('form') || el.tagName === 'A' || el.getAttribute('role') === 'link') {
+      return false
+    }
     const cs = getComputedStyle(el)
     if (cs.display === 'none' || cs.visibility === 'hidden') return false
     const txt = `${el.textContent || ''} ${el.id || ''}`
     if (/install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss/i.test(txt)) {
       return false
     }
-    return (
-      el.getAttribute('role') === 'tab' ||
-      el.hasAttribute('data-pstep') ||
-      el.hasAttribute('data-sstep') ||
-      el.hasAttribute('data-browser') ||
-      el.hasAttribute('aria-controls') ||
-      el.hasAttribute('aria-expanded') ||
-      el.tagName === 'SUMMARY'
-    )
+    return true
   })
 
-  for (const el of candidates.slice(0, 14)) {
+  for (const el of candidates.slice(0, 12)) {
+    checkCancel?.()
+    if (location.href !== beforeHref) break
     const trigSel = stableCssSelector(el)
     if (!trigSel) continue
     const prevActive = el.parentElement
@@ -75,20 +74,26 @@ export async function recordSafeInteractions(): Promise<RecordedInteractionEffec
     try {
       window.open = () => null
       window.scrollTo = (() => {}) as typeof window.scrollTo
-      mo.observe(document.body, {
-        subtree: true,
-        attributes: true,
-        attributeOldValue: true,
-        attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'hidden', 'data-state'],
-      })
+      history.pushState = (() => {}) as typeof history.pushState
+      history.replaceState = (() => {}) as typeof history.replaceState
+      if (document.body) {
+        mo.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeOldValue: true,
+          attributeFilter: ['class', 'aria-selected', 'aria-expanded', 'hidden', 'data-state'],
+        })
+      }
       ;(el as HTMLElement).click()
-      await sleep(30)
+      await sleep(25)
     } catch {
       // ignore click error
     } finally {
       mo.disconnect()
       window.open = origOpen
       window.scrollTo = origScrollTo
+      history.pushState = origPushState
+      history.replaceState = origReplaceState
     }
 
     if (classAdded.size || classRemoved.size || attrChanges.length) {

@@ -218,42 +218,61 @@
     return null;
   }
   function gmFetchBlob(url, opts = {}) {
-    const timeoutMs = opts.timeoutMs ?? 2e4;
-    const retries = opts.retries ?? 2;
-    const referer = opts.referer ?? location.href;
+    const timeoutMs = opts.timeoutMs ?? 1e4;
+    const retries = opts.retries ?? 1;
     const attempt = (n) => new Promise((resolve, reject) => {
-      if (typeof GM_xmlhttpRequest === "function") {
-        GM_xmlhttpRequest({
-          method: "GET",
-          url,
-          responseType: "blob",
-          timeout: timeoutMs,
-          headers: { Accept: "*/*", Referer: referer },
-          onload: (res) => {
-            if (res.status >= 200 && res.status < 300 && res.response) {
-              const ctMatch = (res.responseHeaders || "").match(/content-type:\s*([^\r\n;]+)/i);
-              const ct = (res.response.type || (ctMatch ? ctMatch[1] : "") || "").trim().toLowerCase();
-              resolve({ blob: res.response, contentType: ct, finalUrl: res.finalUrl || url });
-            } else {
-              reject(new Error(`HTTP ${res.status}`));
-            }
-          },
-          onerror: () => reject(new Error("Network error")),
-          ontimeout: () => reject(new Error("Request timeout"))
-        });
-      } else {
+      if (!/^https?:/i.test(url) || typeof GM_xmlhttpRequest !== "function") {
         const ctl = new AbortController();
         const timer = setTimeout(() => ctl.abort(), timeoutMs);
-        fetch(url, { mode: "cors", credentials: "omit", signal: ctl.signal }).then(async (r) => {
+        fetch(url, /^https?:/i.test(url) ? { mode: "cors", credentials: "omit", signal: ctl.signal } : { signal: ctl.signal }).then(async (r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           const blob = await r.blob();
           const ct = (r.headers.get("content-type") || blob.type || "").split(";")[0].trim().toLowerCase();
           resolve({ blob, contentType: ct, finalUrl: r.url || url });
         }).catch(reject).finally(() => clearTimeout(timer));
+        return;
+      }
+      let settled = false;
+      let reqHandle;
+      const done = (fn) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(hardTimer);
+        fn();
+      };
+      const hardTimer = setTimeout(() => {
+        try {
+          reqHandle?.abort?.();
+        } catch {
+        }
+        done(() => reject(new Error("Request hard timeout")));
+      }, timeoutMs + 1500);
+      try {
+        reqHandle = GM_xmlhttpRequest({
+          method: "GET",
+          url,
+          responseType: "blob",
+          timeout: timeoutMs,
+          headers: { Accept: "*/*" },
+          onload: (res) => {
+            if (res.status >= 200 && res.status < 300 && res.response) {
+              const ctMatch = (res.responseHeaders || "").match(/content-type:\s*([^\r\n;]+)/i);
+              const ct = (res.response.type || (ctMatch ? ctMatch[1] : "") || "").trim().toLowerCase();
+              done(() => resolve({ blob: res.response, contentType: ct, finalUrl: res.finalUrl || url }));
+            } else {
+              done(() => reject(new Error(`HTTP ${res.status}`)));
+            }
+          },
+          onerror: () => done(() => reject(new Error("Network error"))),
+          ontimeout: () => done(() => reject(new Error("Request timeout"))),
+          onabort: () => done(() => reject(new Error("Request aborted")))
+        });
+      } catch (err) {
+        done(() => reject(err instanceof Error ? err : new Error(String(err))));
       }
     }).catch(async (err) => {
       if (n < retries) {
-        await sleep(300 * Math.pow(2, n));
+        await sleep(250 * Math.pow(2, n));
         return attempt(n + 1);
       }
       throw err;
@@ -756,24 +775,31 @@
   });
 
   // src/userscript/animations/recorder.ts
-  async function recordSafeInteractions() {
+  async function recordSafeInteractions(checkCancel) {
     const out = [];
     const origOpen = window.open;
     const origScrollTo = window.scrollTo.bind(window);
+    const origPushState = history.pushState.bind(history);
+    const origReplaceState = history.replaceState.bind(history);
     const origY = window.scrollY;
+    const beforeHref = location.href;
     const candidates = Array.from(
-      document.querySelectorAll('button,[role="tab"],[role="button"],summary,[data-pstep],[data-sstep],[data-browser],[aria-expanded],[aria-controls]')
+      document.querySelectorAll('[role="tab"],summary,[data-pstep],[data-sstep],[data-browser],[aria-controls]')
     ).filter((el) => {
-      if (el.closest("#cs-host") || el.closest("a[href]") || el.closest("form")) return false;
+      if (el.closest("#cs-host") || el.closest("a[href]") || el.closest("form") || el.tagName === "A" || el.getAttribute("role") === "link") {
+        return false;
+      }
       const cs = getComputedStyle(el);
       if (cs.display === "none" || cs.visibility === "hidden") return false;
       const txt = `${el.textContent || ""} ${el.id || ""}`;
       if (/install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss/i.test(txt)) {
         return false;
       }
-      return el.getAttribute("role") === "tab" || el.hasAttribute("data-pstep") || el.hasAttribute("data-sstep") || el.hasAttribute("data-browser") || el.hasAttribute("aria-controls") || el.hasAttribute("aria-expanded") || el.tagName === "SUMMARY";
+      return true;
     });
-    for (const el of candidates.slice(0, 14)) {
+    for (const el of candidates.slice(0, 12)) {
+      checkCancel?.();
+      if (location.href !== beforeHref) break;
       const trigSel = stableCssSelector(el);
       if (!trigSel) continue;
       const prevActive = el.parentElement ? Array.from(el.parentElement.children).find((c) => c.classList.contains("active") || c.getAttribute("aria-selected") === "true") : null;
@@ -804,19 +830,28 @@
         window.open = () => null;
         window.scrollTo = (() => {
         });
-        mo.observe(document.body, {
-          subtree: true,
-          attributes: true,
-          attributeOldValue: true,
-          attributeFilter: ["class", "aria-selected", "aria-expanded", "hidden", "data-state"]
+        history.pushState = (() => {
         });
+        history.replaceState = (() => {
+        });
+        if (document.body) {
+          mo.observe(document.body, {
+            subtree: true,
+            attributes: true,
+            attributeOldValue: true,
+            attributeFilter: ["class", "aria-selected", "aria-expanded", "hidden", "data-state"]
+          });
+        }
+        ;
         el.click();
-        await sleep(30);
+        await sleep(25);
       } catch {
       } finally {
         mo.disconnect();
         window.open = origOpen;
         window.scrollTo = origScrollTo;
+        history.pushState = origPushState;
+        history.replaceState = origReplaceState;
       }
       if (classAdded.size || classRemoved.size || attrChanges.length) {
         out.push({
@@ -2271,7 +2306,6 @@ ${pseudoRules.join("\n")}`);
     let crossOriginIframes = 0;
     let removedBannersCount = 0;
     const clonedRoot = document.documentElement.cloneNode(true);
-    clonedRoot.querySelector("#cs-host")?.remove();
     const liveAll = Array.from(document.documentElement.querySelectorAll("*"));
     const cloneAll = Array.from(clonedRoot.querySelectorAll("*"));
     const len = Math.min(liveAll.length, cloneAll.length);
@@ -2323,6 +2357,7 @@ ${pseudoRules.join("\n")}`);
         closedShadowRoots++;
       }
     }
+    clonedRoot.querySelectorAll("#cs-host").forEach((n) => n.remove());
     const head = clonedRoot.querySelector("head") || clonedRoot.insertBefore(document.createElement("head"), clonedRoot.firstChild);
     clonedRoot.querySelectorAll('link[rel="stylesheet"], style').forEach((n) => n.remove());
     if (opts.removeTrackersAndBanners) {
@@ -2506,6 +2541,111 @@ ${clonedRoot.outerHTML}`,
   });
 
   // src/userscript/export/packager.ts
+  function getJSZipCtor() {
+    if (typeof JSZip === "function") return JSZip;
+    const g = globalThis;
+    if (typeof g.JSZip === "function") return g.JSZip;
+    if (typeof window !== "undefined" && typeof window.JSZip === "function") {
+      return window.JSZip;
+    }
+    try {
+      if (typeof unsafeWindow !== "undefined" && unsafeWindow && typeof unsafeWindow.JSZip === "function") {
+        return unsafeWindow.JSZip;
+      }
+    } catch {
+    }
+    return null;
+  }
+  function crc32(bytes) {
+    let c = 4294967295;
+    for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+    return (c ^ 4294967295) >>> 0;
+  }
+  function buildStoredZipBlob(files) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+    for (const f of files) {
+      const nameBytes = enc.encode(f.path.replace(/^\/+/, ""));
+      const dataBytes = typeof f.data === "string" ? enc.encode(f.data) : f.data;
+      const crc = crc32(dataBytes);
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 67324752, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 2048, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, dataBytes.length, true);
+      lv.setUint32(22, dataBytes.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lh.set(nameBytes, 30);
+      localParts.push(lh, dataBytes);
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 33639248, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 2048, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, dataBytes.length, true);
+      cv.setUint32(24, dataBytes.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+      centralParts.push(ch);
+      offset += lh.length + dataBytes.length;
+    }
+    let centralSize = 0;
+    for (const c of centralParts) centralSize += c.length;
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 101010256, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
+  }
+  async function createZipBlobFromEntries(files, onProgress, log) {
+    const Ctor = getJSZipCtor();
+    if (Ctor) {
+      try {
+        const zip = new Ctor();
+        for (const f of files) zip.file(f.path, f.data);
+        return await zip.generateAsync(
+          { type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } },
+          (meta) => onProgress?.(meta.percent)
+        );
+      } catch (e) {
+        log?.warn(`JSZip compression failed, using STORE fallback: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    } else {
+      log?.warn("JSZip @require unavailable; using built-in uncompressed ZIP fallback.");
+    }
+    onProgress?.(100);
+    return buildStoredZipBlob(files);
+  }
+  async function buildAssetsOnlyZipBlob(assets, log) {
+    const files = [];
+    for (const a of assets) {
+      if (!a.selected) continue;
+      if (a.bytes && a.localPath) {
+        files.push({ path: a.localPath, data: a.bytes });
+      } else if (a.dataUri) {
+        const idx = a.dataUri.indexOf(",");
+        if (idx > 0) {
+          const binStr = atob(a.dataUri.slice(idx + 1));
+          const bytes = new Uint8Array(binStr.length);
+          for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+          files.push({ path: a.localPath || `assets/${a.category}/${a.id}.${a.ext}`, data: bytes });
+        }
+      }
+    }
+    return createZipBlobFromEntries(files, void 0, log);
+  }
   async function crawlSameOriginPages(maxDepth, assets, checkCancel, log) {
     if (maxDepth <= 0) return [];
     const visited = /* @__PURE__ */ new Set([location.href.split("#")[0]]);
@@ -2549,46 +2689,50 @@ ${clonedRoot.outerHTML}`,
     const { htmlRes, cssRes, animRes, fidelity, assets, selectedAssetIds, assetsOnly, includeAssetsInZip, crawlDepth, previewHtml, checkCancel, progress, log } = opts;
     const extraPages = assetsOnly ? [] : await crawlSameOriginPages(crawlDepth, assets, checkCancel, log);
     const allEntries = assets.getAllEntries();
-    let zipBlob = null;
-    let zipSizeMb = 0;
-    let sizeWarning = null;
-    if (typeof JSZip === "function") {
-      const zip = new JSZip();
-      if (assetsOnly) {
-        const chosen = allEntries.filter((e) => (!selectedAssetIds || selectedAssetIds.has(e.id)) && e.bytes);
-        for (const e of chosen) {
-          if (e.bytes && e.localPath) zip.file(e.localPath, e.bytes);
-        }
-      } else {
-        const siteFolder = zip.folder("site");
-        siteFolder.file("index.html", htmlRes.html);
-        siteFolder.file("styles.css", cssRes.cssText);
-        siteFolder.file("script.js", animRes.scriptJs);
-        siteFolder.file("animations.json", animRes.animationsJson);
-        siteFolder.file("fidelity-report.md", fidelity.markdown);
-        for (const ep of extraPages) siteFolder.file(ep.filename, ep.html);
-        if (includeAssetsInZip) {
-          for (const e of allEntries) {
-            if (e.bytes && e.localPath && e.status === "downloaded") {
-              siteFolder.file(e.localPath, e.bytes);
-            }
+    const zipEntries = [];
+    if (assetsOnly) {
+      const chosen = allEntries.filter((e) => !selectedAssetIds || selectedAssetIds.has(e.id));
+      for (const e of chosen) {
+        if (e.bytes && e.localPath) {
+          zipEntries.push({ path: e.localPath, data: e.bytes });
+        } else if (e.dataUri) {
+          const idx = e.dataUri.indexOf(",");
+          if (idx > 0) {
+            const binStr = atob(e.dataUri.slice(idx + 1));
+            const bytes = new Uint8Array(binStr.length);
+            for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+            zipEntries.push({ path: e.localPath || `assets/${e.category}/${e.id}.${e.ext}`, data: bytes });
           }
         }
       }
-      progress(90, "Bundling ZIP", "Compressing files with JSZip…");
-      zipBlob = await zip.generateAsync(
-        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } },
-        (meta) => {
-          progress(90 + Math.round(meta.percent * 0.09), "Bundling ZIP", `${Math.round(meta.percent)}% compressed`);
-        }
-      );
-      zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2));
-      if (zipSizeMb > 25) {
-        sizeWarning = `Large ZIP archive (${zipSizeMb} MB). Consider switching to "Code only (Remote URLs)" or deselecting large media.`;
-        log.warn(sizeWarning);
-      }
     } else {
-      log.error("JSZip @require failed to load; ZIP download unavailable.");
+      zipEntries.push(
+        { path: "site/index.html", data: htmlRes.html },
+        { path: "site/styles.css", data: cssRes.cssText },
+        { path: "site/script.js", data: animRes.scriptJs },
+        { path: "site/animations.json", data: animRes.animationsJson },
+        { path: "site/fidelity-report.md", data: fidelity.markdown }
+      );
+      for (const ep of extraPages) zipEntries.push({ path: `site/${ep.filename}`, data: ep.html });
+      if (includeAssetsInZip) {
+        for (const e of allEntries) {
+          if (e.bytes && e.localPath && e.status === "downloaded") {
+            zipEntries.push({ path: `site/${e.localPath}`, data: e.bytes });
+          }
+        }
+      }
+    }
+    progress(90, "Bundling ZIP", "Compressing files into ZIP…");
+    const zipBlob = await createZipBlobFromEntries(
+      zipEntries,
+      (pct) => progress(90 + Math.round(pct * 0.09), "Bundling ZIP", `${Math.round(pct)}% compressed`),
+      log
+    );
+    const zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2));
+    let sizeWarning = null;
+    if (zipSizeMb > 25) {
+      sizeWarning = `Large ZIP archive (${zipSizeMb} MB). Consider switching to "Code only (Remote URLs)" or deselecting large media.`;
+      log.warn(sizeWarning);
     }
     return {
       indexHtml: htmlRes.html,
@@ -2604,10 +2748,20 @@ ${clonedRoot.outerHTML}`,
       sizeWarning
     };
   }
+  var CRC32_TABLE;
   var init_packager = __esm({
     "src/userscript/export/packager.ts"() {
       "use strict";
       init_utils();
+      CRC32_TABLE = (() => {
+        const t = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+          t[i] = c >>> 0;
+        }
+        return t;
+      })();
     }
   });
 
@@ -3951,21 +4105,33 @@ ${clonedRoot.outerHTML}`,
   // src/userscript/ui/panel.ts
   function triggerFileDownload(blob, filename) {
     const url = URL.createObjectURL(blob);
-    if (typeof GM_download === "function" && blob.size < 15 * 1024 * 1024) {
+    try {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.rel = "noopener";
+      a.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;";
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 6e4);
+      return;
+    } catch {
+    }
+    if (typeof GM_download === "function") {
       try {
-        GM_download({ url, name: filename });
-        setTimeout(() => URL.revokeObjectURL(url), 1e4);
+        GM_download({
+          url,
+          name: filename,
+          onerror: () => URL.revokeObjectURL(url),
+          ontimeout: () => URL.revokeObjectURL(url)
+        });
+        setTimeout(() => URL.revokeObjectURL(url), 6e4);
         return;
       } catch {
       }
     }
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 6e3);
+    setTimeout(() => URL.revokeObjectURL(url), 1e4);
   }
   async function copyClipboard(text) {
     try {
@@ -4102,9 +4268,21 @@ ${clonedRoot.outerHTML}`,
     <iframe class="preview-frame" id="preview-frame" sandbox="allow-scripts"></iframe>
   </div>`;
     (document.documentElement || document.body).appendChild(host);
+    const ensureHostMounted = () => {
+      const root = document.documentElement || document.body;
+      if (root && !host.isConnected) root.appendChild(host);
+    };
+    try {
+      const keepAlive = new MutationObserver(() => {
+        if (!host.isConnected) ensureHostMounted();
+      });
+      keepAlive.observe(document.documentElement || document, { childList: true });
+    } catch {
+    }
+    setInterval(ensureHostMounted, 1200);
     const $ = (id) => sh.getElementById(id);
     $("hostname").textContent = location.hostname;
-    const hideHost = (on) => on ? host.style.setProperty("display", "none", "important") : host.style.removeProperty("display");
+    const ensureHostVisible = () => host.style.removeProperty("display");
     const speedEl = $("snap-speed");
     speedEl.value = savedSpeed || "normal";
     const codeModeEl = $("code-mode");
@@ -4211,7 +4389,8 @@ ${clonedRoot.outerHTML}`,
       $("dl-figma-report").disabled = true;
       let stabRestore = null;
       try {
-        hideHost(true);
+        ensureHostMounted();
+        ensureHostVisible();
         const stab = await stabilizePage(hooks, {
           doScroll: opts.captureMode === "full",
           warmupSpeed: opts.warmupSpeed,
@@ -4308,7 +4487,8 @@ ${clonedRoot.outerHTML}`,
         }
       } finally {
         stabRestore?.();
-        hideHost(false);
+        ensureHostMounted();
+        ensureHostVisible();
         busy = false;
         $("scan").textContent = "Run Snapshot & Stabilize";
         $("scan").classList.remove("stop");
@@ -4320,17 +4500,23 @@ ${clonedRoot.outerHTML}`,
       if (busy) return;
       busy = true;
       cancelled = false;
-      activateTab("code");
-      const opts = readOptions();
-      $("scan").textContent = "■ Cancel";
-      $("scan").classList.add("stop");
-      $("dl-zip-btn").disabled = true;
-      $("preview-clone-btn").classList.add("hidden");
-      $("code-summary").classList.add("hidden");
-      $("assets-picker-wrap").classList.add("hidden");
       let stabRestore = null;
+      let lastAssetMode = "local";
       try {
-        hideHost(true);
+        ensureHostMounted();
+        ensureHostVisible();
+        activateTab("code");
+        const opts = readOptions();
+        lastAssetMode = opts.assetMode;
+        $("scan").textContent = "■ Cancel";
+        $("scan").classList.add("stop");
+        $("export-code-btn").disabled = true;
+        $("dl-zip-btn").disabled = true;
+        $("dl-zip-btn").classList.remove("ready");
+        $("dl-zip-btn").textContent = "Download ZIP";
+        $("preview-clone-btn").classList.add("hidden");
+        $("code-summary").classList.add("hidden");
+        $("assets-picker-wrap").classList.add("hidden");
         const stab = await stabilizePage(hooks, {
           doScroll: true,
           warmupSpeed: opts.warmupSpeed,
@@ -4340,7 +4526,7 @@ ${clonedRoot.outerHTML}`,
         });
         stabRestore = stab.restore;
         progress(40, "Recording interactions", "Probing safe tabs/toggles & DOM diffs…");
-        const interactions = opts.mode === "static" ? await recordSafeInteractions() : [];
+        const interactions = opts.mode === "static" ? await recordSafeInteractions(checkCancel) : [];
         progress(48, "Discovering assets", "Scanning DOM, CSS, srcset, icons & performance resources…");
         const registry = new AssetRegistry();
         registry.discoverFromDocument(opts.includeFonts);
@@ -4439,7 +4625,15 @@ ${clonedRoot.outerHTML}`,
             grid.appendChild(card);
           }
         }
-        $("dl-zip-btn").disabled = !packagedResult.zipBlob;
+        const dlBtn = $("dl-zip-btn");
+        dlBtn.disabled = !packagedResult.zipBlob;
+        if (packagedResult.zipBlob) {
+          dlBtn.classList.add("ready");
+          dlBtn.textContent = `⬇ Download ZIP (${packagedResult.zipSizeMb} MB)`;
+          if (lastAssetMode !== "assets-only") {
+            triggerFileDownload(packagedResult.zipBlob, `${location.hostname}-export-${Date.now()}.zip`);
+          }
+        }
         $("preview-clone-btn").classList.remove("hidden");
         progress(100, "Code export ready", `Fidelity ${fidelity.scores.overall}/100 · ${packagedResult.zipSizeMb} MB ZIP ready`);
       } catch (e) {
@@ -4452,8 +4646,10 @@ ${clonedRoot.outerHTML}`,
         }
       } finally {
         stabRestore?.();
-        hideHost(false);
+        ensureHostMounted();
+        ensureHostVisible();
         busy = false;
+        $("export-code-btn").disabled = false;
         $("scan").textContent = "Run Snapshot & Stabilize";
         $("scan").classList.remove("stop");
         $("dot").classList.remove("on");
@@ -4467,9 +4663,12 @@ ${clonedRoot.outerHTML}`,
     $("export-code-btn").addEventListener("click", () => {
       if (!busy) void runExportAsCode();
     });
-    $("dl-zip-btn").addEventListener("click", () => {
-      if (packagedResult?.zipBlob) {
-        triggerFileDownload(packagedResult.zipBlob, `${location.hostname}-export-${Date.now()}.zip`);
+    $("dl-zip-btn").addEventListener("click", async () => {
+      if (!packagedResult) return;
+      const assetMode = $("asset-mode").value;
+      const blob = assetMode === "assets-only" ? await buildAssetsOnlyZipBlob(packagedResult.assets, logger) : packagedResult.zipBlob;
+      if (blob) {
+        triggerFileDownload(blob, `${location.hostname}-${assetMode === "assets-only" ? "assets" : "export"}-${Date.now()}.zip`);
       }
     });
     $("preview-clone-btn").addEventListener("click", () => {
@@ -4628,6 +4827,7 @@ button.primary-cta.stop{background:#dc2626}
 button.primary-cta:disabled,button.chip:disabled{opacity:.45;cursor:not-allowed}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 button.chip{height:30px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font:500 11px/1 inherit;cursor:pointer}
+button.chip.ready{background:#0d99ff;border-color:#0284c7;color:#ffffff;font-weight:600}
 button.ai-btn{width:100%;height:30px;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:600;border-radius:8px;cursor:pointer}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:6px}
 .dot.on{background:#0d99ff;box-shadow:0 0 0 3px rgba(13,153,255,.2)}
@@ -4661,6 +4861,7 @@ button.ai-btn{width:100%;height:30px;border:1px solid #bae6fd;background:#f0f9ff
         } else {
           boot();
         }
+        window.addEventListener("pageshow", boot);
       })();
     }
   });

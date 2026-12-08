@@ -245,43 +245,24 @@ declare const GM_xmlhttpRequest:
       onload?: (res: { status: number; response: Blob; responseHeaders?: string; finalUrl?: string }) => void
       onerror?: () => void
       ontimeout?: () => void
-    }) => void)
+      onabort?: () => void
+    }) => { abort?: () => void } | void)
   | undefined
 
-/** Fetch a URL via GM_xmlhttpRequest (bypasses CORS), with retry + backoff */
+/** Fetch a URL via GM_xmlhttpRequest (bypasses CORS), with retry + backoff + hard timeout */
 export function gmFetchBlob(
   url: string,
-  opts: { timeoutMs?: number; retries?: number; referer?: string } = {}
+  opts: { timeoutMs?: number; retries?: number } = {}
 ): Promise<{ blob: Blob; contentType: string; finalUrl: string }> {
-  const timeoutMs = opts.timeoutMs ?? 20000
-  const retries = opts.retries ?? 2
-  const referer = opts.referer ?? location.href
+  const timeoutMs = opts.timeoutMs ?? 10000
+  const retries = opts.retries ?? 1
 
   const attempt = (n: number): Promise<{ blob: Blob; contentType: string; finalUrl: string }> =>
     new Promise<{ blob: Blob; contentType: string; finalUrl: string }>((resolve, reject) => {
-      if (typeof GM_xmlhttpRequest === 'function') {
-        GM_xmlhttpRequest({
-          method: 'GET',
-          url,
-          responseType: 'blob',
-          timeout: timeoutMs,
-          headers: { Accept: '*/*', Referer: referer },
-          onload: (res: { status: number; response: Blob; responseHeaders?: string; finalUrl?: string }) => {
-            if (res.status >= 200 && res.status < 300 && res.response) {
-              const ctMatch = (res.responseHeaders || '').match(/content-type:\s*([^\r\n;]+)/i)
-              const ct = (res.response.type || (ctMatch ? ctMatch[1] : '') || '').trim().toLowerCase()
-              resolve({ blob: res.response, contentType: ct, finalUrl: res.finalUrl || url })
-            } else {
-              reject(new Error(`HTTP ${res.status}`))
-            }
-          },
-          onerror: () => reject(new Error('Network error')),
-          ontimeout: () => reject(new Error('Request timeout')),
-        })
-      } else {
+      if (!/^https?:/i.test(url) || typeof GM_xmlhttpRequest !== 'function') {
         const ctl = new AbortController()
         const timer = setTimeout(() => ctl.abort(), timeoutMs)
-        fetch(url, { mode: 'cors', credentials: 'omit', signal: ctl.signal })
+        fetch(url, /^https?:/i.test(url) ? { mode: 'cors', credentials: 'omit', signal: ctl.signal } : { signal: ctl.signal })
           .then(async (r) => {
             if (!r.ok) throw new Error(`HTTP ${r.status}`)
             const blob = await r.blob()
@@ -290,10 +271,52 @@ export function gmFetchBlob(
           })
           .catch(reject)
           .finally(() => clearTimeout(timer))
+        return
+      }
+
+      let settled = false
+      let reqHandle: { abort?: () => void } | void
+      const done = (fn: () => void) => {
+        if (settled) return
+        settled = true
+        clearTimeout(hardTimer)
+        fn()
+      }
+      const hardTimer = setTimeout(() => {
+        try {
+          reqHandle?.abort?.()
+        } catch {
+          // ignore abort failure
+        }
+        done(() => reject(new Error('Request hard timeout')))
+      }, timeoutMs + 1500)
+
+      try {
+        reqHandle = GM_xmlhttpRequest({
+          method: 'GET',
+          url,
+          responseType: 'blob',
+          timeout: timeoutMs,
+          headers: { Accept: '*/*' },
+          onload: (res: { status: number; response: Blob; responseHeaders?: string; finalUrl?: string }) => {
+            if (res.status >= 200 && res.status < 300 && res.response) {
+              const ctMatch = (res.responseHeaders || '').match(/content-type:\s*([^\r\n;]+)/i)
+              const ct = (res.response.type || (ctMatch ? ctMatch[1] : '') || '').trim().toLowerCase()
+              done(() => resolve({ blob: res.response, contentType: ct, finalUrl: res.finalUrl || url }))
+            } else {
+              done(() => reject(new Error(`HTTP ${res.status}`)))
+            }
+          },
+          onerror: () => done(() => reject(new Error('Network error'))),
+          ontimeout: () => done(() => reject(new Error('Request timeout'))),
+          onabort: () => done(() => reject(new Error('Request aborted'))),
+        })
+      } catch (err) {
+        done(() => reject(err instanceof Error ? err : new Error(String(err))))
       }
     }).catch(async (err) => {
       if (n < retries) {
-        await sleep(300 * Math.pow(2, n))
+        await sleep(250 * Math.pow(2, n))
         return attempt(n + 1)
       }
       throw err

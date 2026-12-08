@@ -4,7 +4,7 @@ import { AssetRegistry } from '../assets/registry'
 import { extractAllCss } from '../css/extractor'
 import { buildFigmaCaptureTree } from '../dom/captureTree'
 import { serializeStabilizedHtml } from '../dom/htmlSerializer'
-import { packageSiteZip, PackagedExportResult } from '../export/packager'
+import { buildAssetsOnlyZipBlob, packageSiteZip, PackagedExportResult } from '../export/packager'
 import { buildSiteAnalysisAndSpec } from '../report/agentSpec'
 import { runFidelitySelfCheck } from '../report/fidelity'
 import { stabilizePage } from '../stabilize/stabilizer'
@@ -12,7 +12,7 @@ import { AssetMode, ExportMode, ExportOptions, FigmaExportReport, HookRegistry, 
 import { CancelError, createLogger, gmFetchBlob, sleep } from '../utils'
 
 declare const GM_setClipboard: ((text: string, type?: string) => void) | undefined
-declare const GM_download: ((opts: { url: string; name: string }) => void) | undefined
+declare const GM_download: ((opts: { url: string; name: string; onerror?: () => void; ontimeout?: () => void }) => void) | undefined
 declare const GM_setValue: ((k: string, v: unknown) => void) | undefined
 declare const GM_getValue: ((k: string, def: unknown) => unknown) | undefined
 
@@ -80,6 +80,7 @@ button.primary-cta.stop{background:#dc2626}
 button.primary-cta:disabled,button.chip:disabled{opacity:.45;cursor:not-allowed}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 button.chip{height:30px;border-radius:8px;border:1px solid #cbd5e1;background:#ffffff;color:#0f172a;font:500 11px/1 inherit;cursor:pointer}
+button.chip.ready{background:#0d99ff;border-color:#0284c7;color:#ffffff;font-weight:600}
 button.ai-btn{width:100%;height:30px;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;font-weight:600;border-radius:8px;cursor:pointer}
 .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#10b981;margin-right:6px}
 .dot.on{background:#0d99ff;box-shadow:0 0 0 3px rgba(13,153,255,.2)}
@@ -94,22 +95,35 @@ button.ai-btn{width:100%;height:30px;border:1px solid #bae6fd;background:#f0f9ff
 
 function triggerFileDownload(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob)
-  if (typeof GM_download === 'function' && blob.size < 15 * 1024 * 1024) {
+  try {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.rel = 'noopener'
+    a.style.cssText = 'position:fixed;left:-9999px;top:-9999px;opacity:0;pointer-events:none;'
+    ;(document.body || document.documentElement).appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+    return
+  } catch {
+    // fallback below
+  }
+  if (typeof GM_download === 'function') {
     try {
-      GM_download({ url, name: filename })
-      setTimeout(() => URL.revokeObjectURL(url), 10000)
+      GM_download({
+        url,
+        name: filename,
+        onerror: () => URL.revokeObjectURL(url),
+        ontimeout: () => URL.revokeObjectURL(url),
+      })
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
       return
     } catch {
-      // fall through to <a download>
+      // ignore
     }
   }
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 6000)
+  setTimeout(() => URL.revokeObjectURL(url), 10000)
 }
 
 async function copyClipboard(text: string): Promise<boolean> {
@@ -252,9 +266,23 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
   </div>`
 
   ;(document.documentElement || document.body).appendChild(host)
+  const ensureHostMounted = () => {
+    const root = document.documentElement || document.body
+    if (root && !host.isConnected) root.appendChild(host)
+  }
+  try {
+    const keepAlive = new MutationObserver(() => {
+      if (!host.isConnected) ensureHostMounted()
+    })
+    keepAlive.observe(document.documentElement || document, { childList: true })
+  } catch {
+    // ignore observer error
+  }
+  setInterval(ensureHostMounted, 1200)
+
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => sh.getElementById(id) as T
   $('hostname').textContent = location.hostname
-  const hideHost = (on: boolean) => (on ? host.style.setProperty('display', 'none', 'important') : host.style.removeProperty('display'))
+  const ensureHostVisible = () => host.style.removeProperty('display')
 
   const speedEl = $<HTMLSelectElement>('snap-speed')
   speedEl.value = savedSpeed || 'normal'
@@ -373,7 +401,8 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
 
     let stabRestore: (() => void) | null = null
     try {
-      hideHost(true)
+      ensureHostMounted()
+      ensureHostVisible()
       const stab = await stabilizePage(hooks, {
         doScroll: opts.captureMode === 'full',
         warmupSpeed: opts.warmupSpeed,
@@ -479,7 +508,8 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
       }
     } finally {
       stabRestore?.()
-      hideHost(false)
+      ensureHostMounted()
+      ensureHostVisible()
       busy = false
       $('scan').textContent = 'Run Snapshot & Stabilize'
       $('scan').classList.remove('stop')
@@ -492,18 +522,24 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     if (busy) return
     busy = true
     cancelled = false
-    activateTab('code')
-    const opts = readOptions()
-    $('scan').textContent = '■ Cancel'
-    $('scan').classList.add('stop')
-    $<HTMLButtonElement>('dl-zip-btn').disabled = true
-    $('preview-clone-btn').classList.add('hidden')
-    $('code-summary').classList.add('hidden')
-    $('assets-picker-wrap').classList.add('hidden')
-
     let stabRestore: (() => void) | null = null
+    let lastAssetMode: AssetMode = 'local'
     try {
-      hideHost(true)
+      ensureHostMounted()
+      ensureHostVisible()
+      activateTab('code')
+      const opts = readOptions()
+      lastAssetMode = opts.assetMode
+      $('scan').textContent = '■ Cancel'
+      $('scan').classList.add('stop')
+      $<HTMLButtonElement>('export-code-btn').disabled = true
+      $<HTMLButtonElement>('dl-zip-btn').disabled = true
+      $('dl-zip-btn').classList.remove('ready')
+      $('dl-zip-btn').textContent = 'Download ZIP'
+      $('preview-clone-btn').classList.add('hidden')
+      $('code-summary').classList.add('hidden')
+      $('assets-picker-wrap').classList.add('hidden')
+
       const stab = await stabilizePage(hooks, {
         doScroll: true,
         warmupSpeed: opts.warmupSpeed,
@@ -514,7 +550,7 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
       stabRestore = stab.restore
 
       progress(40, 'Recording interactions', 'Probing safe tabs/toggles & DOM diffs…')
-      const interactions = opts.mode === 'static' ? await recordSafeInteractions() : []
+      const interactions = opts.mode === 'static' ? await recordSafeInteractions(checkCancel) : []
 
       progress(48, 'Discovering assets', 'Scanning DOM, CSS, srcset, icons & performance resources…')
       const registry = new AssetRegistry()
@@ -628,7 +664,15 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
         }
       }
 
-      $<HTMLButtonElement>('dl-zip-btn').disabled = !packagedResult.zipBlob
+      const dlBtn = $<HTMLButtonElement>('dl-zip-btn')
+      dlBtn.disabled = !packagedResult.zipBlob
+      if (packagedResult.zipBlob) {
+        dlBtn.classList.add('ready')
+        dlBtn.textContent = `⬇ Download ZIP (${packagedResult.zipSizeMb} MB)`
+        if (lastAssetMode !== 'assets-only') {
+          triggerFileDownload(packagedResult.zipBlob, `${location.hostname}-export-${Date.now()}.zip`)
+        }
+      }
       $('preview-clone-btn').classList.remove('hidden')
       progress(100, 'Code export ready', `Fidelity ${fidelity.scores.overall}/100 · ${packagedResult.zipSizeMb} MB ZIP ready`)
     } catch (e) {
@@ -641,8 +685,10 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
       }
     } finally {
       stabRestore?.()
-      hideHost(false)
+      ensureHostMounted()
+      ensureHostVisible()
       busy = false
+      $<HTMLButtonElement>('export-code-btn').disabled = false
       $('scan').textContent = 'Run Snapshot & Stabilize'
       $('scan').classList.remove('stop')
       $('dot').classList.remove('on')
@@ -657,9 +703,15 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
   $('export-code-btn').addEventListener('click', () => {
     if (!busy) void runExportAsCode()
   })
-  $('dl-zip-btn').addEventListener('click', () => {
-    if (packagedResult?.zipBlob) {
-      triggerFileDownload(packagedResult.zipBlob, `${location.hostname}-export-${Date.now()}.zip`)
+  $('dl-zip-btn').addEventListener('click', async () => {
+    if (!packagedResult) return
+    const assetMode = $<HTMLSelectElement>('asset-mode').value as AssetMode
+    const blob =
+      assetMode === 'assets-only'
+        ? await buildAssetsOnlyZipBlob(packagedResult.assets, logger)
+        : packagedResult.zipBlob
+    if (blob) {
+      triggerFileDownload(blob, `${location.hostname}-${assetMode === 'assets-only' ? 'assets' : 'export'}-${Date.now()}.zip`)
     }
   })
   $('preview-clone-btn').addEventListener('click', () => {
