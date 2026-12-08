@@ -130,6 +130,7 @@ export function parseWebsiteCapture(rawText: string): ParsedCaptureOutcome {
     },
     metadata: obj.metadata,
     assets: obj.assets && typeof obj.assets === 'object' ? obj.assets : undefined,
+    analysis: obj.analysis && typeof obj.analysis === 'object' && !Array.isArray(obj.analysis) ? obj.analysis : undefined,
     document: normalizeNode(obj.document, 0),
   }
 

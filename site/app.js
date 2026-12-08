@@ -1,13 +1,14 @@
 (() => {
   'use strict'
 
+  const LATEST_SCANNER_VERSION = '1.1.0'
   const REPO_RAW_SCRIPT_URL =
     'https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js'
 
   const SCRIPT_INSTALL_URL =
     location.protocol.startsWith('http') && location.hostname.endsWith('github.io')
       ? REPO_RAW_SCRIPT_URL
-      : location.pathname === '/setup'
+      : location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.pathname === '/setup'
         ? './scripts/component-shelf-capture.user.js'
         : REPO_RAW_SCRIPT_URL
 
@@ -371,7 +372,7 @@
   let selectedBrowser = detected.tabKey
   let detectedDisplay = detected.displayName
   let scriptInstalled = false
-  let installedVersion = '1.0.0'
+  let installedVersion = LATEST_SCANNER_VERSION
 
   function applyBrowserChoice(key, customDisplayName) {
     selectedBrowser = BROWSER_STORES[key] ? key : 'chrome'
@@ -415,13 +416,27 @@
   function markInstalled(version) {
     scriptInstalled = true
     installedVersion = version || '1.0.0'
+    const needsUpdate = installedVersion !== LATEST_SCANNER_VERSION
 
     if (statusBanner) {
       statusBanner.classList.remove('status-checking', 'status-needs-setup')
       statusBanner.classList.add('status-installed')
     }
-    if (statusText) statusText.textContent = `Component Shelf - Scanner Active (v${installedVersion})`
-    if (smartInstallLabel) smartInstallLabel.textContent = 'Test Floating Scanner Here'
+    if (statusText) {
+      statusText.textContent = needsUpdate
+        ? `Component Shelf - Update Available (v${installedVersion} → v${LATEST_SCANNER_VERSION})`
+        : `Component Shelf - Scanner Active (v${installedVersion})`
+    }
+    if (smartInstallLabel) {
+      smartInstallLabel.textContent = needsUpdate
+        ? `Update Scanner (v${LATEST_SCANNER_VERSION})`
+        : 'Test Floating Scanner Here'
+    }
+    if (installScriptBtn) {
+      installScriptBtn.textContent = needsUpdate
+        ? `Update script to v${LATEST_SCANNER_VERSION} ↗`
+        : 'Install / Reinstall script ↗'
+    }
     if (installedVersionTag) installedVersionTag.textContent = `v${installedVersion}`
     if (installedDrawer) installedDrawer.hidden = false
     if (noTmDrawer) noTmDrawer.hidden = true
@@ -455,16 +470,20 @@
     }
   })
 
-  function triggerUserscriptInstall() {
-    if (scriptInstalled) {
-      window.postMessage({ type: 'CS_OPEN_SCANNER' }, '*')
-      return
-    }
+  function openScriptInstaller() {
     window.open(SCRIPT_INSTALL_URL, '_blank', 'noopener')
-    if (noTmDrawer) {
+    if (noTmDrawer && !scriptInstalled) {
       noTmDrawer.hidden = false
       noTmDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
     }
+  }
+
+  function triggerUserscriptInstall() {
+    if (scriptInstalled && installedVersion === LATEST_SCANNER_VERSION) {
+      window.postMessage({ type: 'CS_OPEN_SCANNER' }, '*')
+      return
+    }
+    openScriptInstaller()
   }
 
   async function copyText(text, message) {
@@ -493,8 +512,8 @@
   })
 
   smartInstallBtn?.addEventListener('click', triggerUserscriptInstall)
-  installScriptBtn?.addEventListener('click', triggerUserscriptInstall)
-  assistRetryBtn?.addEventListener('click', triggerUserscriptInstall)
+  installScriptBtn?.addEventListener('click', openScriptInstaller)
+  assistRetryBtn?.addEventListener('click', openScriptInstaller)
   assistCloseBtn?.addEventListener('click', () => {
     if (noTmDrawer) noTmDrawer.hidden = true
   })

@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://aaryanbanskota.github.io/Component-shelf-/">Setup Site</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v1.0.0)</a>
+  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v1.1.0)</a>
   &nbsp;&middot;&nbsp;
   <a href="./assets/demo-of-site.mp4">Demo Video (MP4)</a>
   &nbsp;&middot;&nbsp;
@@ -40,7 +40,7 @@
 
 - **1,975 Native Figma Components (`src/plugin/builders`, `src/catalog`)**
   Combines `792` core Component shelf & shadcn/ui compositions with `1,183` deduplicated components from [keenthemes/reui](https://github.com/keenthemes/reui) (MIT License) &mdash; including data grids, kanban boards, gantt timelines, filters, steppers, charts, calendars, forms, and overlays &mdash; with **Light/Dark** theme presets and `ComponentSet` variant support.
-- **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v1.0.0)**
+- **Website Capture Importer (`scripts/component-shelf-capture.user.js`, v1.1.0)**
   Tampermonkey userscript that preserves WebGL buffers (`preserveDrawingBuffer`), auto-scrolls pages & expands inner scrollers, deduplicates sticky headers, normalizes `OKLCH`/linear/radial/conic gradients, expands SVG `<use>` sprites, converts WebP/AVIF & CSS masks into Figma-compatible assets, and exports clean JSON for Figma.
 - **AI Agent Spec Export (`.md`)**
   Distills extracted palette tokens, gradients, typography scales, spacing rules, section hierarchy, and clean media references into a compact Markdown design spec ready for Cursor, Claude, Antigravity, or v0.
@@ -103,7 +103,7 @@
 │   └── categories/                         # Per-category JSON chunks (30 components/chunk)
 ├── scripts/
 │   ├── build.mjs                           # Builds code.js, ui.html, and registry chunks
-│   ├── component-shelf-capture.user.js     # Tampermonkey capture script (v1.0.0)
+│   ├── component-shelf-capture.user.js     # Tampermonkey capture script (v1.1.0)
 │   ├── export-registry.mjs                 # Generates category-sharded registry/ chunks
 │   ├── import-reui.mjs                     # Imports & deduplicates reui component catalog entries
 │   ├── test-website-capture.mjs            # Capture, registry, userscript & setup site test suite

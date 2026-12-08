@@ -198,6 +198,186 @@ export interface CaptureEmbeddedAsset {
   error?: string
 }
 
+export interface CaptureFontStatus {
+  family: string
+  weight: string
+  style: string
+  status: string
+}
+
+export interface CaptureCssBreakpoint {
+  condition: string
+  ruleCount: number
+  changes: Array<{ selector: string; properties: Record<string, string> }>
+}
+
+export interface CaptureAnimationItem {
+  id: string
+  target: string
+  sectionId: string
+  kind: 'scroll-scrubbed' | 'scroll-triggered' | 'css-keyframe' | 'css-transition' | 'svg-stroke' | 'canvas-raf' | 'waapi'
+  trigger: string
+  initialState: string
+  peakState: string
+  finalState: string
+  duration: string
+  delay: string
+  easing: string
+  scrollWindow?: string
+  reversible?: string
+  repeats?: string
+  confidence: 'Observed' | 'Inspected' | 'Inferred' | 'Unknown'
+}
+
+export interface CaptureHorizontalPanel {
+  index: number
+  title: string
+  summary: string
+  bounds: CaptureBounds
+  texts: string[]
+  assets: string[]
+  buttons: string[]
+}
+
+export interface CaptureHorizontalTrack {
+  sectionId: string
+  trackSelector: string
+  viewportWidth: number
+  trackTotalWidth: number
+  panelCount: number
+  panelWidth: number
+  panelHeight: number
+  scrollTravelPx: number
+  totalTranslateXPx: number
+  direction: string
+  dwellPlateaus: string[]
+  panels: CaptureHorizontalPanel[]
+  confidence: 'Observed' | 'Inspected'
+}
+
+export interface CaptureInteractionItem {
+  id: string
+  sectionId: string
+  tag: string
+  role?: string
+  type?: string
+  label: string
+  href?: string
+  target?: string
+  docBounds: CaptureBounds
+  defaultStyle: string
+  hoverCss?: string
+  focusCss?: string
+  activeCss?: string
+  probedOutcome: string
+  probeStatus: 'Observed (probed)' | 'Inspected (CSS/DOM)' | 'Skipped (side-effect guarded)' | 'Unknown'
+}
+
+export interface CaptureAssetRecord {
+  assetId: string
+  kind: 'img' | 'css-bg' | 'css-mask' | 'inline-svg' | 'video' | 'canvas'
+  url: string
+  alt?: string
+  sectionId: string
+  elementLabel: string
+  role: string
+  intrinsicSize: string
+  renderedSize: string
+  docBounds: CaptureBounds
+  parentRelBounds: CaptureBounds
+  objectFit?: string
+  objectPosition?: string
+  backgroundSize?: string
+  backgroundPosition?: string
+  backgroundRepeat?: string
+  maskImage?: string
+  mixBlendMode?: string
+  clipPath?: string
+  borderRadius?: string
+  opacity?: number
+  filter?: string
+  transform?: string
+  croppedByParent?: boolean
+  svgSummary?: { viewBox?: string; shapes: Record<string, number>; colors: string[]; elements?: string[] }
+  loadingStatus: string
+  confidence: 'Observed' | 'Inspected' | 'Unavailable'
+}
+
+export interface CaptureSectionAnalysis {
+  sectionId: string
+  order: number
+  tag: string
+  domId?: string
+  className?: string
+  role?: string
+  title: string
+  semanticRole: string
+  docBounds: CaptureBounds
+  marginTopPx: number
+  marginBottomPx: number
+  zIndex: string
+  overflow: string
+  background: {
+    color?: string | null
+    layers: string[]
+    borderRadius?: string
+    boxShadow?: string
+    border?: string
+    backdropFilter?: string
+  }
+  sticky?: {
+    selector: string
+    position: string
+    topPx: number
+    viewportBounds: CaptureBounds
+    outerTrackHeightPx: number
+    trackViewportMultiple: number
+    pinnedObserved: boolean
+    scrollTravelPx: number
+  } | null
+  internalContainer?: {
+    selector: string
+    bounds: CaptureBounds
+    maxWidth?: string
+    padding?: string
+    layoutModel: string
+  } | null
+  horizontalTrack?: CaptureHorizontalTrack | null
+  compositionNotes: string[]
+  layeringNotes: string[]
+  typographyRoles: Array<{ role: string; sample: string; font: string; sizePx: number; weight: string; lineHeight: string; letterSpacing: string; color: string; align: string }>
+  elementTree: string[]
+  assetIds: string[]
+  animationIds: string[]
+  interactionIds: string[]
+  confidenceNotes: string[]
+}
+
+export interface CaptureSiteAnalysis {
+  scannerVersion: string
+  capturedAt: string
+  viewport: { width: number; height: number; devicePixelRatio: number }
+  documentSize: { width: number; height: number }
+  frameworks: string[]
+  fonts: CaptureFontStatus[]
+  cssVariables: Record<string, string>
+  keyframes: Array<{ name: string; summary: string }>
+  breakpoints: CaptureCssBreakpoint[]
+  coverage: {
+    totalStylesheets: number
+    accessibleStylesheets: number
+    blockedStylesheets: string[]
+    scrollCheckpointsSampled: number
+    probedInteractions: number
+    visualScreenshotsAvailable: boolean
+    limitations: string[]
+  }
+  sections: CaptureSectionAnalysis[]
+  animations: CaptureAnimationItem[]
+  interactions: CaptureInteractionItem[]
+  assets: CaptureAssetRecord[]
+}
+
 export interface SiteCapturePayload {
   format: typeof CAPTURE_FORMAT
   version: number
@@ -205,6 +385,7 @@ export interface SiteCapturePayload {
   canvas: CaptureCanvasInfo
   metadata?: CaptureMetadataInfo
   assets?: Record<string, CaptureEmbeddedAsset>
+  analysis?: CaptureSiteAnalysis
   document: CaptureNode
 }
 

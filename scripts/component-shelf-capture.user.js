@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         Component Shelf — Website Capture
 // @namespace    https://component-shelf.local/
-// @version      1.0.0
-// @description  Component shelf Website Capture mascot. High-fidelity universal DOM/JS/SPA/ShadowDOM/SVG/WebGL capture with Component shelf unified Light/Dark UI, zero cross-origin redirect popups, sticky-nav deduplication, inline line splitting, SVG <use> expansion, radial/conic/OKLCH gradients, and WebP->PNG conversion.
+// @version      1.1.0
+// @author       Aaryan Banskota
+// @description  Component shelf Website Capture mascot. High-fidelity universal DOM/JS/SPA/ShadowDOM/SVG/WebGL capture with deep behavioral, scroll, animation, interaction, asset & Part A–J AI Design Spec export.
+// @icon         https://aaryanbanskota.github.io/Component-shelf-/assets/logo-only.png
 // @homepageURL  https://aaryanbanskota.github.io/Component-shelf-/
 // @supportURL   https://github.com/Aaryanbanskota/Component-shelf-/issues
 // @updateURL    https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js
@@ -16,6 +18,7 @@
 // @connect      *
 // @run-at       document-start
 // ==/UserScript==
+/* global GM_setClipboard, GM_xmlhttpRequest, unsafeWindow */
 
 (() => {
   "use strict";
@@ -43,7 +46,7 @@
   /* ───────────────────────── constants ───────────────────────── */
   const FORMAT = "component-shelf-site-capture";
   const VERSION = 2;
-  const SCANNER = "1.0.0";
+  const SCANNER = "1.1.0";
   const MAX_NODES = 60000, MAX_DEPTH = 150;
   const HARVEST_NODES = 20000, HARVEST_ITEMS = 4000;
   const SETTLE_MIN = 160, SETTLE_MAX = 1400, MAX_STEPS = 200;
@@ -292,7 +295,7 @@
       <div class="head">
         <div class="mark" aria-hidden="true"><svg viewBox="0 0 128 128" fill="none" aria-hidden="true"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></div>
         <div class="title-col">
-          <div class="title-top"><span class="name">Component shelf</span><span class="pill">v1.0</span></div>
+          <div class="title-top"><span class="name">Component shelf</span><span class="pill">v1.1</span></div>
           <div class="host" id="hostname"></div>
         </div>
         <button class="close-btn" id="close" type="button" title="Minimize">×</button>
@@ -470,36 +473,83 @@
 
   const revealedEls = new WeakSet();
   const unblurredEls = new WeakSet();
+  const peakOpacity = new WeakMap();
+  const isFullscreenOverlay = el => {
+    if (!el || el.nodeType !== 1) return false;
+    const cs = getComputedStyle(el);
+    if (cs.position !== "fixed") return false;
+    const r = el.getBoundingClientRect();
+    return r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85 && (cs.pointerEvents === "none" || /preloader|loader|splash/i.test((el.id || "") + " " + (el.className || "")));
+  };
   function markVisible() {
-    for (const el of document.querySelectorAll("section,article,main,footer,a,button,[data-aos],[style*='opacity'],[style*='blur']")) {
+    for (const el of document.querySelectorAll("div,section,article,main,header,footer,aside,nav,h1,h2,h3,h4,p,span,li,a,button,img,svg,circle,path,polyline,rect,[data-aos],[style*='opacity'],[style*='blur']")) {
+      if (el.id === "cs-host" || isFullscreenOverlay(el)) continue;
       const r = el.getBoundingClientRect();
-      if (r.height > 4 && r.bottom > 0 && r.top < innerHeight) {
+      if (r.height > 1 && r.bottom > 0 && r.top < innerHeight) {
         const cs = getComputedStyle(el);
-        if (parseFloat(cs.opacity) >= 0.85) revealedEls.add(el);
+        const op = parseFloat(cs.opacity);
+        if (Number.isFinite(op)) {
+          const prev = peakOpacity.get(el) || 0;
+          if (op > prev) peakOpacity.set(el, op);
+          if (op >= 0.45) revealedEls.add(el);
+        }
         if (!cs.filter || cs.filter === "none") unblurredEls.add(el);
       }
     }
   }
-  async function scrollEntry(en, label, p0, p1, origScroll) {
+  const waitRaf2 = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
+  async function scrollEntry(en, label, p0, p1, origScroll, extraCheckpoints, onStepSample) {
     if (!origScroll.has(en.el)) origScroll.set(en.el, { x: getX(en), y: getY(en) });
     const span = p1 - p0;
     if (en.v) {
-      goto(en, getX(en), 0); await settle();
-      let y = 0;
-      for (let steps = 0; steps < MAX_STEPS; steps++) {
-        checkCancel();
-        if (!en.harvest && maxY(en) > viewH(en) * 1.2) en.harvest = makeHarvest(en);
-        if (en.harvest) collect(en.harvest);
-        const mY = maxY(en);
-        if (steps > 0 && y >= mY - 1) break;
-        y = Math.min(y + Math.max(120, Math.floor(viewH(en) * 0.75)), mY);
-        goto(en, getX(en), y);
-        progress(p0 + span * Math.min(1, y / Math.max(1, mY)) * 0.9, "Scrolling", `${label}: ${Math.round(y)} / ${Math.round(mY)} px`);
-        try { window.dispatchEvent(new Event("scroll")); } catch (_) {}
-        markVisible();
-        await settle();
-        if (en.harvest) collect(en.harvest);
-        if (y >= mY - 1 && maxY(en) <= mY + 1) break;          // bottom reached, nothing new loaded
+      goto(en, getX(en), 0); await settle(); await waitRaf2();
+      if (onStepSample) onStepSample(0);
+      if (en.isWin && Array.isArray(extraCheckpoints) && extraCheckpoints.length) {
+        let y = 0;
+        const pts = new Set([0]);
+        const mY0 = maxY(en);
+        const step = Math.max(120, Math.min(360, Math.floor(viewH(en) * 0.42)));
+        for (let sy = step; sy < mY0; sy += step) pts.add(sy);
+        pts.add(mY0);
+        for (const cy of extraCheckpoints) { if (cy >= 0 && cy <= mY0) pts.add(Math.round(cy)); }
+        const sorted = [...pts].sort((a, b) => a - b);
+        const filtered = [];
+        for (const p of sorted) {
+          if (!filtered.length || p - filtered[filtered.length - 1] >= 12 || p === mY0) filtered.push(p);
+        }
+        for (let idx = 0; idx < filtered.length && idx < MAX_STEPS; idx++) {
+          checkCancel();
+          y = filtered[idx];
+          if (!en.harvest && maxY(en) > viewH(en) * 1.2) en.harvest = makeHarvest(en);
+          if (en.harvest) collect(en.harvest);
+          goto(en, getX(en), y);
+          progress(p0 + span * (idx / Math.max(1, filtered.length - 1)) * 0.9, "Scrolling", `${label}: ${Math.round(y)} / ${Math.round(maxY(en))} px`);
+          try { window.dispatchEvent(new Event("scroll")); } catch (_) {}
+          await waitRaf2();
+          markVisible();
+          if (onStepSample) onStepSample(y);
+          await settle(45, 240);
+          if (en.harvest) collect(en.harvest);
+        }
+      } else {
+        let y = 0;
+        for (let steps = 0; steps < MAX_STEPS; steps++) {
+          checkCancel();
+          if (!en.harvest && maxY(en) > viewH(en) * 1.2) en.harvest = makeHarvest(en);
+          if (en.harvest) collect(en.harvest);
+          const mY = maxY(en);
+          if (steps > 0 && y >= mY - 1) break;
+          y = Math.min(y + Math.max(120, Math.floor(viewH(en) * 0.75)), mY);
+          goto(en, getX(en), y);
+          progress(p0 + span * Math.min(1, y / Math.max(1, mY)) * 0.9, "Scrolling", `${label}: ${Math.round(y)} / ${Math.round(mY)} px`);
+          try { window.dispatchEvent(new Event("scroll")); } catch (_) {}
+          await waitRaf2();
+          markVisible();
+          if (onStepSample) onStepSample(y);
+          await settle();
+          if (en.harvest) collect(en.harvest);
+          if (y >= mY - 1 && maxY(en) <= mY + 1) break;          // bottom reached, nothing new loaded
+        }
       }
     }
     if (en.h) {
@@ -514,6 +564,7 @@
       }
     }
     goto(en, 0, 0);
+    await waitRaf2();
   }
 
   async function waitAssets() {
@@ -647,8 +698,7 @@
       opacity: Number(cs.opacity)
     };
   }
-  function textStyleOf(cs, ctx, vScale = 1) {
-    const VS = v => P(num(v) * vScale);
+  function textStyleOf(cs, ctx, _vScale = 1) {
     const fam = cs.fontFamily || "Inter", tdl = cs.textDecorationLine;
     const isClipText = cs.backgroundClip === "text" || cs.webkitBackgroundClip === "text";
     return {
@@ -912,7 +962,7 @@
   }
 
   /* form controls render their value via the UA shadow tree — emit it as text */
-  function controlChildren(el, tag, cs, r, org, ctx, view) {
+  function controlChildren(el, tag, cs, r, _org, ctx, view) {
     const out = [];
     const bl = num(cs.borderLeftWidth), bt = num(cs.borderTopWidth), br = num(cs.borderRightWidth), bb = num(cs.borderBottomWidth);
     const pl = num(cs.paddingLeft), pt = num(cs.paddingTop), pr = num(cs.paddingRight), pb = num(cs.paddingBottom);
@@ -1296,14 +1346,15 @@
     }
     hideHost(true);
     await settle(viewOnly ? 80 : 260, viewOnly ? 300 : 1000);
-    // Keep scroll-triggered sections & links visible + unblurred if an animation library faded/blurred them out on scroll up
-    for (const el of document.querySelectorAll("section,article,div,header,footer,main,a,button,h1,h2,h3,p,img")) {
+    // Keep scroll-triggered sections & elements visible + unblurred if an animation library faded/blurred them out on scroll up
+    for (const el of document.querySelectorAll("section,article,div,header,footer,main,aside,nav,a,button,h1,h2,h3,h4,p,span,li,img,svg,circle,path,polyline,rect")) {
+      if (isFullscreenOverlay(el)) continue;
       const cs = getComputedStyle(el);
       const needsOpacity = revealedEls.has(el) && parseFloat(cs.opacity) < 0.05;
       const needsUnblur = unblurredEls.has(el) && cs.filter && /blur/i.test(cs.filter);
       if (needsOpacity || needsUnblur) {
         const prev = el.getAttribute("style");
-        if (needsOpacity) el.style.setProperty("opacity", "1", "important");
+        if (needsOpacity) el.style.setProperty("opacity", String(Math.min(1, Math.max(0.95, peakOpacity.get(el) || 1))), "important");
         if (needsUnblur) el.style.setProperty("filter", "none", "important");
         restoreFns.push(() => { if (prev === null) el.removeAttribute("style"); else el.setAttribute("style", prev); });
       }
@@ -1484,6 +1535,1182 @@
     return out;
   }
 
+  /* ───────────────────────── deep inspection & AI spec engine ───────────────────────── */
+  const elSelector = el => {
+    if (!el || el.nodeType !== 1) return "";
+    const tag = el.tagName.toLowerCase();
+    const id = el.id ? "#" + el.id : "";
+    const cls = typeof el.className === "string" && el.className.trim()
+      ? "." + el.className.trim().split(/\s+/).slice(0, 2).join(".")
+      : "";
+    return `${tag}${id}${cls}`.slice(0, 80);
+  };
+  const rect1x = (el, sx = window.scrollX, sy = window.scrollY) => {
+    const r = el.getBoundingClientRect();
+    return { x: r2(r.left + sx), y: r2(r.top + sy), width: r2(r.width), height: r2(r.height) };
+  };
+  const relRect1x = (el, parentEl) => {
+    const r = el.getBoundingClientRect();
+    const p = parentEl ? parentEl.getBoundingClientRect() : { left: 0, top: 0 };
+    return { x: r2(r.left - p.left), y: r2(r.top - p.top), width: r2(r.width), height: r2(r.height) };
+  };
+
+  async function waitPreloader() {
+    const deadline = performance.now() + 2400;
+    while (performance.now() < deadline) {
+      let blocking = false;
+      for (const el of document.querySelectorAll("div,section,aside")) {
+        if (el.id === "cs-host") continue;
+        const cs = getComputedStyle(el);
+        if (cs.position !== "fixed" || cs.display === "none" || parseFloat(cs.opacity) < 0.05) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85 && (parseInt(cs.zIndex, 10) || 0) >= 50 && cs.pointerEvents !== "none") {
+          blocking = true; break;
+        }
+      }
+      if (!blocking) break;
+      await sleep(120);
+    }
+  }
+
+  function inspectEnvironment() {
+    const frameworks = [];
+    try {
+      const w = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+      if (w.__NEXT_DATA__ || document.getElementById("__next")) frameworks.push("Next.js");
+      if (document.querySelector("[data-reactroot]") || Object.keys(document.body || {}).some(k => k.startsWith("__react"))) frameworks.push("React");
+      if (w.__VUE__ || document.querySelector("[data-v-app]")) frameworks.push("Vue");
+      if (document.querySelector("[class*='svelte-']")) frameworks.push("Svelte");
+      if (w.gsap || w.ScrollTrigger) frameworks.push("GSAP");
+      if (w.Lenis || document.documentElement.classList.contains("lenis")) frameworks.push("Lenis");
+      if (document.querySelector("[data-aos]")) frameworks.push("AOS");
+      if (w.THREE) frameworks.push("Three.js");
+      if (document.querySelector('link[href*="fonts.googleapis.com"]')) frameworks.push("Google Fonts");
+      if (document.querySelector("canvas")) frameworks.push("HTML5 Canvas");
+      const hasInlineSvg = document.querySelectorAll("svg").length > 0;
+      if (hasInlineSvg) frameworks.push("Inline SVG");
+    } catch (_) {}
+
+    const fontStatus = [];
+    const seenFont = new Set();
+    try {
+      if (document.fonts && document.fonts.size) {
+        for (const f of document.fonts) {
+          const fam = String(f.family || "").replace(/["']/g, "").trim();
+          const key = `${fam}|${f.weight}|${f.style}|${f.status}`;
+          if (!fam || seenFont.has(key)) continue;
+          seenFont.add(key);
+          fontStatus.push({ family: fam, weight: String(f.weight || "400"), style: String(f.style || "normal"), status: String(f.status || "unknown") });
+        }
+      }
+    } catch (_) {}
+
+    return {
+      frameworks: frameworks.length ? [...new Set(frameworks)] : ["Vanilla HTML/CSS/JS (no framework markers detected)"],
+      fonts: fontStatus
+    };
+  }
+
+  function inspectStyleSheets() {
+    const cssVariables = {};
+    const keyframes = [];
+    const pseudoRules = [];
+    const bpMap = new Map();
+    const blockedStylesheets = [];
+    let totalStylesheets = 0, accessibleStylesheets = 0;
+
+    const pickDecl = style => {
+      const props = {};
+      const wanted = ["display","position","flex-direction","flex-wrap","justify-content","align-items","grid-template-columns","grid-template-rows","gap","width","height","max-width","min-height","padding","margin","font-size","line-height","color","background","background-color","border-color","opacity","transform","filter","box-shadow","left","right","top","bottom","transition"];
+      for (const p of wanted) {
+        const v = style.getPropertyValue(p);
+        if (v) props[p] = v.trim().slice(0, 120);
+      }
+      return props;
+    };
+
+    const walkRule = (rule, mediaCond) => {
+      if (!rule) return;
+      if (rule.type === 1 && rule.style) { // CSSStyleRule
+        const sel = rule.selectorText || "";
+        if (!mediaCond && /^(:root|html|body)\b/.test(sel)) {
+          for (let i = 0; i < rule.style.length; i++) {
+            const p = rule.style[i];
+            if (p.startsWith("--") && Object.keys(cssVariables).length < 60) {
+              cssVariables[p] = rule.style.getPropertyValue(p).trim().slice(0, 120);
+            }
+          }
+        }
+        if (/:(hover|focus|focus-visible|active)\b/.test(sel) && pseudoRules.length < 180) {
+          const props = pickDecl(rule.style);
+          if (Object.keys(props).length) {
+            for (const sub of sel.split(",")) {
+              const s = sub.trim();
+              const m = s.match(/^(.*?):+(hover|focus-visible|focus|active)(.*)$/);
+              if (m) pseudoRules.push({ base: m[1].trim() || "*", pseudo: m[2], tail: m[3] || "", props });
+            }
+          }
+        }
+        if (mediaCond) {
+          if (!bpMap.has(mediaCond)) bpMap.set(mediaCond, { condition: mediaCond, ruleCount: 0, changes: [] });
+          const bp = bpMap.get(mediaCond);
+          bp.ruleCount++;
+          const props = pickDecl(rule.style);
+          if (Object.keys(props).length && bp.changes.length < 28) {
+            bp.changes.push({ selector: sel.slice(0, 80), properties: props });
+          }
+        }
+      } else if (rule.type === 7 || rule.name) { // CSSKeyframesRule
+        if (keyframes.length < 40 && rule.cssRules) {
+          const steps = [...rule.cssRules].slice(0, 6).map(kr => `${kr.keyText}: ${kr.style ? kr.style.cssText.slice(0, 100) : ""}`);
+          keyframes.push({ name: rule.name || "anonymous", summary: steps.join(" | ") });
+        }
+      } else if (rule.cssRules) {
+        const nextMedia = rule.conditionText ? (mediaCond ? `${mediaCond} and ${rule.conditionText}` : rule.conditionText) : mediaCond;
+        for (const sub of rule.cssRules) walkRule(sub, nextMedia);
+      }
+    };
+
+    for (const sheet of document.styleSheets) {
+      totalStylesheets++;
+      try {
+        const rules = sheet.cssRules;
+        accessibleStylesheets++;
+        for (const r of rules) walkRule(r, null);
+      } catch (_) {
+        blockedStylesheets.push(sheet.href || "(inline/blocked stylesheet)");
+      }
+    }
+    return {
+      totalStylesheets,
+      accessibleStylesheets,
+      blockedStylesheets: blockedStylesheets.slice(0, 10),
+      cssVariables,
+      keyframes,
+      pseudoRules,
+      breakpoints: [...bpMap.values()]
+    };
+  }
+
+  function discoverSections() {
+    const body = document.body;
+    if (!body) return [];
+    const candidates = [];
+    const seen = new Set();
+    const addEl = el => {
+      if (!el || el.nodeType !== 1 || seen.has(el) || el.id === "cs-host" || SKIP.has(el.tagName.toUpperCase())) return;
+      if (isFullscreenOverlay(el)) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.height < 24 || r.width < 100) return;
+      if (!hasContent(el) && !normColor(cs.backgroundColor) && cs.backgroundImage === "none") return;
+      seen.add(el);
+      candidates.push(el);
+    };
+
+    const mainEl = body.querySelector(":scope > main") || body.querySelector("main");
+    for (const child of body.children) {
+      if (child === mainEl) {
+        for (const mc of child.children) addEl(mc);
+      } else if (mainEl && child.contains(mainEl)) {
+        for (const sc of child.children) {
+          if (sc === mainEl) { for (const mc of sc.children) addEl(mc); }
+          else addEl(sc);
+        }
+      } else {
+        addEl(child);
+      }
+    }
+
+    const sx = window.scrollX, sy = window.scrollY;
+    const raw = candidates.map(el => {
+      const cs = getComputedStyle(el);
+      const b = rect1x(el, sx, sy);
+      const tag = el.tagName.toLowerCase();
+      const isTopNav = (tag === "header" || tag === "nav" || el.getAttribute("role") === "banner") && b.y <= 80;
+      const isFooter = tag === "footer" || el.getAttribute("role") === "contentinfo";
+      return { el, tag, b, cs, isTopNav, isFooter };
+    });
+    raw.sort((a, b) => {
+      if (a.isTopNav !== b.isTopNav) return a.isTopNav ? -1 : 1;
+      if (a.isFooter !== b.isFooter) return a.isFooter ? 1 : -1;
+      return a.b.y - b.b.y;
+    });
+
+    return raw.map((item, idx) => {
+      const { el, tag, b, cs } = item;
+      const heading = el.querySelector("h1,h2,h3");
+      const aria = el.getAttribute("aria-label") || "";
+      let title = aria || (heading ? tidy(heading.innerText || heading.textContent).slice(0, 70) : "");
+      if (!title) {
+        if (item.isTopNav) title = "Top Navigation Bar";
+        else if (item.isFooter) title = "Footer";
+        else if (el.id) title = el.id;
+        else title = `Section ${idx + 1}`;
+      }
+      const slug = (el.id || title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 28) || `sec-${idx + 1}`;
+      const sectionId = `sec-${String(idx + 1).padStart(2, "0")}-${slug}`;
+
+      // Sticky stage inside section
+      let stickyEl = null, stickyCs = null;
+      if (cs.position === "sticky" || cs.position === "fixed") { stickyEl = el; stickyCs = cs; }
+      else {
+        for (const desc of el.querySelectorAll(":scope > *, :scope > * > *")) {
+          const dcs = getComputedStyle(desc);
+          if (dcs.position === "sticky" || dcs.position === "fixed") { stickyEl = desc; stickyCs = dcs; break; }
+        }
+      }
+
+      // Internal container
+      let containerEl = null;
+      const rootStage = stickyEl || el;
+      for (const c of [rootStage, ...rootStage.querySelectorAll(":scope > div, :scope > section")]) {
+        if (c.id === "cs-host") continue;
+        const ccs = getComputedStyle(c);
+        const cb = c.getBoundingClientRect();
+        if (cb.height >= 24 && (ccs.maxWidth !== "none" || num(ccs.paddingLeft) >= 12 || /flex|grid/.test(ccs.display))) {
+          containerEl = c;
+          if (c !== rootStage) break;
+        }
+      }
+
+      const bgImgLayers = bgLayers(cs, { urls: new Set() }).map(l => l.kind === "gradient" ? l.value : `url(${l.url}) ${l.size} ${l.position}`);
+      const stBgLayers = stickyEl && stickyEl !== el ? bgLayers(stickyCs, { urls: new Set() }).map(l => l.kind === "gradient" ? l.value : `url(${l.url})`) : [];
+
+      return {
+        el,
+        stickyEl,
+        containerEl,
+        sectionId,
+        order: idx + 1,
+        tag,
+        domId: el.id || "",
+        className: (typeof el.className === "string" ? el.className : "").slice(0, 160),
+        role: el.getAttribute("role") || "",
+        title,
+        isTopNav: item.isTopNav,
+        isFooter: item.isFooter,
+        docBounds: b,
+        marginTopPx: r2(num(cs.marginTop)),
+        marginBottomPx: r2(num(cs.marginBottom)),
+        zIndex: cs.zIndex,
+        overflow: `${cs.overflowX} / ${cs.overflowY}`,
+        background: {
+          color: normColor(stickyCs && stickyEl !== el ? stickyCs.backgroundColor : cs.backgroundColor) || normColor(cs.backgroundColor),
+          layers: [...bgImgLayers, ...stBgLayers],
+          borderRadius: (stickyCs || cs).borderRadius !== "0px" ? (stickyCs || cs).borderRadius : undefined,
+          boxShadow: (stickyCs || cs).boxShadow !== "none" ? normColorsInCss((stickyCs || cs).boxShadow) : undefined,
+          border: num((stickyCs || cs).borderBottomWidth) > 0 ? `${(stickyCs || cs).borderBottomWidth} ${(stickyCs || cs).borderBottomStyle} ${normColor((stickyCs || cs).borderBottomColor)}` : undefined,
+          backdropFilter: ((stickyCs || cs).backdropFilter || (stickyCs || cs).webkitBackdropFilter || "none") !== "none" ? ((stickyCs || cs).backdropFilter || (stickyCs || cs).webkitBackdropFilter) : undefined
+        },
+        sticky: stickyEl ? {
+          selector: elSelector(stickyEl),
+          position: stickyCs.position,
+          topPx: r2(num(stickyCs.top)),
+          viewportBounds: rect1x(stickyEl, 0, 0),
+          outerTrackHeightPx: b.height,
+          trackViewportMultiple: r2(b.height / Math.max(1, innerHeight)),
+          pinnedObserved: false,
+          scrollTravelPx: Math.max(0, r2(b.height - innerHeight))
+        } : null
+      };
+    });
+  }
+
+  function createScrollProbe(sectionsMeta) {
+    const navEl = sectionsMeta.find(s => s.isTopNav)?.el;
+    const navH = navEl ? navEl.offsetHeight : 0;
+
+    // Dense checkpoints for tall sections so scroll-triggered / horizontal stages are never skipped
+    const checkpoints = [];
+    for (const sec of sectionsMeta) {
+      if (sec.docBounds.height > innerHeight * 1.15) {
+        const startY = Math.max(0, sec.docBounds.y - navH);
+        const span = Math.max(1, sec.docBounds.height - innerHeight);
+        for (const f of [0.04, 0.18, 0.34, 0.50, 0.66, 0.82, 0.94]) {
+          checkpoints.push(startY + span * f);
+        }
+      }
+    }
+
+    const readInlineVars = el => {
+      const vars = {};
+      if (!el.style) return vars;
+      for (let i = 0; i < el.style.length; i++) {
+        const p = el.style[i];
+        if (p.startsWith("--")) vars[p] = el.style.getPropertyValue(p).trim();
+      }
+      return vars;
+    };
+
+    const snapEl = el => {
+      const cs = getComputedStyle(el);
+      const r = el.getBoundingClientRect();
+      const m = parseMatrix(cs.transform);
+      const tx = m ? r2(m.e) : 0, ty = m ? r2(m.f) : 0;
+      const sx = m ? r2(Math.hypot(m.a, m.b)) : 1, sy = m ? r2(Math.hypot(m.c, m.d)) : 1;
+      const rot = m ? r2(Math.atan2(m.b, m.a) * 180 / Math.PI) : 0;
+      return {
+        op: r2(parseFloat(cs.opacity)),
+        tx, ty, sx, sy, rot,
+        dash: cs.strokeDashoffset && cs.strokeDashoffset !== "0px" ? r2(parseFloat(cs.strokeDashoffset)) : 0,
+        filter: cs.filter === "none" ? "" : cs.filter,
+        scrollLeft: r2(el.scrollLeft || 0),
+        top: r2(r.top), left: r2(r.left), width: r2(r.width), height: r2(r.height),
+        vars: readInlineVars(el)
+      };
+    };
+
+    // Identify candidate animated/horizontal/sticky elements per section
+    const targets = [];
+    const hRails = [];
+    const seenTarget = new Set();
+    for (const sec of sectionsMeta) {
+      const addTarget = (el, reason) => {
+        if (!el || seenTarget.has(el) || el.id === "cs-host" || isFullscreenOverlay(el)) return;
+        seenTarget.add(el);
+        targets.push({ el, selector: elSelector(el), sectionId: sec.sectionId, reason, base: snapEl(el), samples: [], returnSnap: null });
+      };
+
+      const all = [sec.el, ...sec.el.querySelectorAll("*")];
+      for (const el of all) {
+        if (el.id === "cs-host") continue;
+        const cs = getComputedStyle(el);
+        const par = el.parentElement;
+        const pcs = par ? getComputedStyle(par) : null;
+        if (par && pcs && /hidden|clip|auto|scroll/.test(pcs.overflowX) && (el.scrollWidth > par.clientWidth * 1.15 || el.offsetWidth > par.clientWidth * 1.15) && el.children.length >= 2) {
+          if (!hRails.some(h => h.el === el)) {
+            hRails.push({ el, selector: elSelector(el), sectionId: sec.sectionId, viewportEl: par, samples: [], base: snapEl(el) });
+          }
+          addTarget(el, "horizontal-track");
+        }
+        const hasWillChange = cs.willChange && cs.willChange !== "auto";
+        const hasAnim = cs.animationName && cs.animationName !== "none";
+        const hasTrans = cs.transitionDuration && cs.transitionDuration !== "0s";
+        const hasDash = cs.strokeDasharray && cs.strokeDasharray !== "none";
+        const zeroOp = parseFloat(cs.opacity) < 0.05 && cs.display !== "none" && cs.visibility !== "hidden";
+        const hasStyleAttr = el.hasAttribute("style");
+        if (hasWillChange || hasAnim || hasTrans || hasDash || zeroOp || hasStyleAttr || el.tagName === "IMG" && /hero|parallax|zoom/i.test(el.className || el.id)) {
+          addTarget(el, hasDash ? "svg-stroke" : zeroOp ? "scroll-reveal" : "dynamic-style");
+        }
+      }
+    }
+
+    const stickySamples = new Map();
+    let sampleCount = 0;
+
+    function sample(scrollY) {
+      sampleCount++;
+      for (const sec of sectionsMeta) {
+        if (!sec.sticky || !sec.stickyEl) continue;
+        const sr = sec.el.getBoundingClientRect();
+        const stR = sec.stickyEl.getBoundingClientRect();
+        const expTop = sec.sticky.topPx;
+        if (sr.top <= expTop + 6 && sr.bottom >= expTop + stR.height - 6 && Math.abs(stR.top - expTop) <= 8) {
+          stickySamples.set(sec.sectionId, (stickySamples.get(sec.sectionId) || 0) + 1);
+        }
+      }
+      for (const t of targets) {
+        if (!t.el.isConnected) continue;
+        const sec = sectionsMeta.find(s => s.sectionId === t.sectionId);
+        const startY = Math.max(0, sec.docBounds.y - navH);
+        const span = Math.max(1, sec.docBounds.height - innerHeight);
+        const prog = sec.docBounds.height > innerHeight * 1.1 ? r2(Math.max(0, Math.min(1, (scrollY - startY) / span))) : null;
+        t.samples.push({ y: Math.round(scrollY), prog, ...snapEl(t.el) });
+      }
+      for (const hr of hRails) {
+        if (!hr.el.isConnected) continue;
+        const sec = sectionsMeta.find(s => s.sectionId === hr.sectionId);
+        const startY = Math.max(0, sec.docBounds.y - navH);
+        const span = Math.max(1, sec.docBounds.height - innerHeight);
+        const prog = r2(Math.max(0, Math.min(1, (scrollY - startY) / span)));
+        hr.samples.push({ y: Math.round(scrollY), prog, ...snapEl(hr.el) });
+      }
+    }
+
+    function sampleReturnToZero() {
+      for (const t of targets) {
+        if (t.el.isConnected) t.returnSnap = snapEl(t.el);
+      }
+    }
+
+    function finalize() {
+      const animations = [];
+      const horizontalTracks = [];
+      let animIdx = 0;
+
+      for (const sec of sectionsMeta) {
+        if (sec.sticky && (stickySamples.get(sec.sectionId) || 0) >= 2) {
+          sec.sticky.pinnedObserved = true;
+        }
+      }
+
+      for (const hr of hRails) {
+        const allPts = [hr.base, ...hr.samples];
+        const txs = allPts.map(p => p.tx);
+        const sls = allPts.map(p => p.scrollLeft);
+        const minTx = Math.min(...txs), maxTx = Math.max(...txs);
+        const maxSl = Math.max(...sls);
+        const vpW = r2(hr.viewportEl.clientWidth || hr.viewportEl.getBoundingClientRect().width);
+        const trkW = r2(Math.max(hr.el.scrollWidth, hr.el.offsetWidth, hr.el.getBoundingClientRect().width));
+        const kids = [...hr.el.children].filter(c => c.getBoundingClientRect().width > 20);
+        if (Math.abs(maxTx - minTx) > 40 || maxSl > 40 || trkW > vpW * 1.15) {
+          const panelW = kids.length ? r2(kids[0].getBoundingClientRect().width) : vpW;
+          const panelH = kids.length ? r2(kids[0].getBoundingClientRect().height) : r2(hr.el.getBoundingClientRect().height);
+          const sec = sectionsMeta.find(s => s.sectionId === hr.sectionId);
+
+          // Detect dwell plateaus in sorted section-progress samples
+          const inSec = hr.samples.filter(s => s.prog >= 0 && s.prog <= 1).sort((a, b) => a.prog - b.prog);
+          const dwells = [];
+          for (let i = 1; i < inSec.length; i++) {
+            if (Math.abs(inSec[i].tx - inSec[i - 1].tx) <= 15 && inSec[i].prog - inSec[i - 1].prog >= 0.08) {
+              dwells.push(`~${Math.round(inSec[i - 1].prog * 100)}–${Math.round(inSec[i].prog * 100)}% (translateX ≈ ${inSec[i].tx}px)`);
+            }
+          }
+
+          const panels = kids.map((k, idx) => {
+            const hEl = k.querySelector("h1,h2,h3,h4");
+            const texts = [...k.querySelectorAll("h1,h2,h3,h4,p,span")].map(x => tidy(x.textContent)).filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).slice(0, 8);
+            const assets = [...k.querySelectorAll("img,svg,video,canvas")].map(x => x.tagName === "IMG" ? (x.getAttribute("src") || x.currentSrc || x.alt || "img") : x.tagName.toLowerCase());
+            const buttons = [...k.querySelectorAll("button,a")].map(x => tidy(x.textContent)).filter(Boolean).slice(0, 6);
+            return {
+              index: idx + 1,
+              title: hEl ? tidy(hEl.textContent).slice(0, 60) : `Panel ${idx + 1}`,
+              summary: texts.slice(0, 3).join(" — "),
+              bounds: rect1x(k, 0, 0),
+              texts,
+              assets,
+              buttons
+            };
+          });
+
+          horizontalTracks.push({
+            sectionId: hr.sectionId,
+            trackSelector: hr.selector,
+            viewportWidth: vpW,
+            trackTotalWidth: trkW,
+            panelCount: kids.length || Math.max(1, Math.round(trkW / Math.max(1, vpW))),
+            panelWidth: panelW,
+            panelHeight: panelH,
+            scrollTravelPx: sec ? Math.max(0, r2(sec.docBounds.height - innerHeight)) : 0,
+            totalTranslateXPx: r2(minTx - maxTx),
+            direction: Math.abs(maxTx - minTx) > 40 ? "vertical-scroll -> horizontal-left (translate3d)" : "native-horizontal-scroll",
+            dwellPlateaus: dwells.slice(0, 6),
+            panels,
+            confidence: Math.abs(maxTx - minTx) > 40 ? "Observed" : "Inspected"
+          });
+        }
+      }
+
+      for (const t of targets) {
+        const pts = [t.base, ...t.samples];
+        const ops = pts.map(p => p.op), txs = pts.map(p => p.tx), tys = pts.map(p => p.ty), sxs = pts.map(p => p.sx), dashes = pts.map(p => p.dash);
+        const opDelta = Math.max(...ops) - Math.min(...ops);
+        const txDelta = Math.max(...txs) - Math.min(...txs);
+        const tyDelta = Math.max(...tys) - Math.min(...tys);
+        const sxDelta = Math.max(...sxs) - Math.min(...sxs);
+        const dashDelta = Math.max(...dashes) - Math.min(...dashes);
+        const varKeys = new Set(); pts.forEach(p => Object.keys(p.vars || {}).forEach(k => varKeys.add(k)));
+        const varChanges = [];
+        for (const vk of varKeys) {
+          const vals = pts.map(p => p.vars[vk]).filter(v => v !== undefined);
+          if (vals.length >= 2 && new Set(vals).size >= 2) varChanges.push(`${vk}: ${vals[0]} -> ${vals[vals.length - 1]}`);
+        }
+
+        if (opDelta < 0.05 && txDelta < 4 && tyDelta < 4 && sxDelta < 0.02 && dashDelta < 2 && !varChanges.length) continue;
+
+        const fmtState = p => {
+          const parts = [];
+          if (opDelta >= 0.05) parts.push(`opacity: ${p.op}`);
+          if (txDelta >= 4 || tyDelta >= 4) parts.push(`translate(${p.tx}px, ${p.ty}px)`);
+          if (sxDelta >= 0.02) parts.push(`scale(${p.sx})`);
+          if (dashDelta >= 2) parts.push(`strokeDashoffset: ${p.dash}`);
+          if (varChanges.length && Object.keys(p.vars || {}).length) parts.push(Object.entries(p.vars).map(([k, v]) => `${k}=${v}`).join(", "));
+          return parts.join("; ") || "unchanged";
+        };
+
+        const activeSamples = t.samples.filter(s => s.prog !== null && (Math.abs(s.op - t.base.op) > 0.04 || Math.abs(s.tx - t.base.tx) > 4 || Math.abs(s.ty - t.base.ty) > 4 || Math.abs(s.sx - t.base.sx) > 0.02 || Math.abs(s.dash - t.base.dash) > 2));
+        const scrollWin = activeSamples.length
+          ? `${Math.round(Math.min(...activeSamples.map(s => s.prog)) * 100)}%–${Math.round(Math.max(...activeSamples.map(s => s.prog)) * 100)}% section scroll`
+          : "during page scroll";
+
+        const peak = pts.reduce((best, cur) => {
+          if (opDelta >= 0.05 && cur.op > best.op) return cur;
+          if (dashDelta >= 2 && cur.dash < best.dash) return cur;
+          if (sxDelta >= 0.02 && cur.sx > best.sx) return cur;
+          return best;
+        }, pts[Math.floor(pts.length / 2)] || pts[0]);
+        const midPt = t.samples.length ? t.samples[Math.floor(t.samples.length / 2)] : peak;
+        const endPt = t.samples.length ? t.samples[t.samples.length - 1] : peak;
+        const midDisplay = (txDelta >= 4 || tyDelta >= 4) && opDelta < 0.05 ? midPt : peak;
+        const reversible = t.returnSnap
+          ? (Math.abs(t.returnSnap.op - t.base.op) < 0.05 && Math.abs(t.returnSnap.tx - t.base.tx) < 4 && Math.abs(t.returnSnap.ty - t.base.ty) < 4 && Math.abs(t.returnSnap.dash - t.base.dash) < 2 ? "Yes (Observed on return to scrollY=0)" : "No / Partial")
+          : "Unknown";
+
+        const kind = dashDelta >= 2 ? "svg-stroke" : (opDelta >= 0.05 || txDelta >= 4 || tyDelta >= 4 || sxDelta >= 0.02 || varChanges.length) ? "scroll-scrubbed" : "scroll-triggered";
+        const cs = getComputedStyle(t.el);
+        animations.push({
+          id: `ANIM-${String(++animIdx).padStart(2, "0")}`,
+          target: t.selector,
+          sectionId: t.sectionId,
+          kind,
+          trigger: "Scroll progress (window.scroll / rAF)",
+          initialState: fmtState(t.base),
+          peakState: fmtState(midDisplay),
+          finalState: fmtState(endPt),
+          duration: cs.transitionDuration && cs.transitionDuration !== "0s" ? `${cs.transitionDuration} (CSS transition) / scroll-coupled` : "Scroll-coupled (scrubbed by scroll distance)",
+          delay: cs.transitionDelay && cs.transitionDelay !== "0s" ? cs.transitionDelay : "0s",
+          easing: cs.transitionTimingFunction && cs.transitionTimingFunction !== "ease" ? cs.transitionTimingFunction : "JS scroll curve / smoothstep or linear",
+          scrollWindow: scrollWin,
+          reversible,
+          repeats: "Every scroll pass",
+          confidence: "Observed"
+        });
+      }
+
+      // WAAPI / CSS active animations
+      try {
+        for (const a of document.getAnimations({ subtree: true })) {
+          const tgt = a.effect && a.effect.target;
+          if (!tgt || tgt.id === "cs-host" || (tgt.closest && tgt.closest("#cs-host"))) continue;
+          const sec = sectionsMeta.find(s => s.el.contains(tgt));
+          const timing = a.effect.getTiming ? a.effect.getTiming() : {};
+          const animName = a.animationName || a.id || (a.transitionProperty ? `transition(${a.transitionProperty})` : "waapi");
+          animations.push({
+            id: `ANIM-${String(++animIdx).padStart(2, "0")}`,
+            target: `${elSelector(tgt)} (${animName})`,
+            sectionId: sec ? sec.sectionId : "document",
+            kind: a.transitionProperty ? "css-transition" : "waapi",
+            trigger: a.transitionProperty ? "CSS property transition" : "CSS / WAAPI animation",
+            initialState: "Computed start",
+            peakState: `playState: ${a.playState}`,
+            finalState: "Computed end",
+            duration: typeof timing.duration === "number" ? `${timing.duration}ms` : String(timing.duration || "Unknown"),
+            delay: typeof timing.delay === "number" ? `${timing.delay}ms` : "0ms",
+            easing: String(timing.easing || "linear"),
+            repeats: timing.iterations === Infinity ? "Infinite" : String(timing.iterations ?? 1),
+            reversible: String(timing.direction || "normal"),
+            confidence: "Inspected"
+          });
+        }
+      } catch (_) {}
+
+      return { animations, horizontalTracks, sampleCount };
+    }
+
+    return { checkpoints, sample, sampleReturnToZero, finalize };
+  }
+
+  async function probeCanvasAnimations(sectionsMeta) {
+    const out = [];
+    const canvases = [...document.querySelectorAll("canvas")].filter(c => !c.closest("#cs-host"));
+    if (!canvases.length) return out;
+    const snapPx = c => {
+      try {
+        const ctx2 = c.getContext("2d");
+        if (ctx2 && c.width > 0 && c.height > 0) {
+          const sx = Math.max(0, Math.floor(c.width * 0.2));
+          const sy = Math.max(0, Math.floor(c.height * 0.2));
+          const sw = Math.max(1, Math.min(c.width - sx, 360));
+          const sh = Math.max(1, Math.min(c.height - sy, 220));
+          const d = ctx2.getImageData(sx, sy, sw, sh).data;
+          let sum = 0; for (let i = 0; i < d.length; i += 11) sum = (sum * 31 + d[i]) >>> 0;
+          return `2d:${sum}`;
+        }
+      } catch (_) {}
+      try { return `uri:${c.toDataURL().slice(-80)}`; } catch (_) { return null; }
+    };
+    const f1 = canvases.map(snapPx);
+    await sleep(90);
+    await waitRaf2();
+    const f2 = canvases.map(snapPx);
+    canvases.forEach((c, i) => {
+      const sec = sectionsMeta.find(s => s.el.contains(c));
+      const changed = f1[i] && f2[i] && f1[i] !== f2[i];
+      if (changed) {
+        out.push({
+          id: `ANIM-CVS-${i + 1}`,
+          target: elSelector(c),
+          sectionId: sec ? sec.sectionId : "document",
+          kind: "canvas-raf",
+          trigger: "Continuous requestAnimationFrame loop",
+          initialState: "2D/WebGL canvas frame N",
+          peakState: "Pixels mutating every animation frame",
+          finalState: "Continuous loop",
+          duration: "Continuous (60fps / rAF)",
+          delay: "0ms",
+          easing: "Custom canvas draw loop",
+          repeats: "Infinite (unless prefers-reduced-motion: reduce)",
+          reversible: "N/A",
+          confidence: "Observed"
+        });
+      }
+    });
+    return out;
+  }
+
+  async function probeInteractions(sectionsMeta, cssInfo) {
+    const items = [];
+    const matchPseudo = (el, pseudo) => {
+      const hits = [];
+      for (const r of cssInfo.pseudoRules) {
+        if (r.pseudo !== pseudo) continue;
+        let matched = false;
+        try { matched = el.matches(r.base); } catch (_) { matched = false; }
+        if (matched) {
+          const kv = Object.entries(r.props).map(([k, v]) => `${k}: ${v}`).join("; ");
+          if (kv) hits.push(`${r.base}:${pseudo}${r.tail} { ${kv} }`);
+        }
+      }
+      return hits.slice(0, 3).join(" | ");
+    };
+
+    const interactiveEls = [...document.querySelectorAll("a,button,[role='button'],[role='tab'],summary,input,select,textarea")].filter(el => !el.closest("#cs-host"));
+    const sx = window.scrollX, sy = window.scrollY;
+    const origOpen = window.open;
+    const origClip = navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText.bind(navigator.clipboard) : null;
+    let probedCount = 0;
+
+    for (let idx = 0; idx < interactiveEls.length; idx++) {
+      const el = interactiveEls[idx];
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const sec = sectionsMeta.find(s => s.el.contains(el));
+      const sectionId = sec ? sec.sectionId : "document";
+      const tag = el.tagName.toLowerCase();
+      const label = tidy(el.textContent) || el.getAttribute("aria-label") || el.getAttribute("title") || el.getAttribute("placeholder") || el.value || tag;
+      const href = el.getAttribute("href") || undefined;
+      const target = el.getAttribute("target") || undefined;
+      const role = el.getAttribute("role") || undefined;
+      const type = el.getAttribute("type") || undefined;
+
+      const bg = normColor(cs.backgroundColor) || "transparent";
+      const col = normColor(cs.color) || "inherit";
+      const br = cs.borderRadius !== "0px" ? `radius: ${cs.borderRadius}` : "";
+      const bd = num(cs.borderTopWidth) > 0 ? `border: ${cs.borderTopWidth} ${normColor(cs.borderTopColor)}` : "";
+      const defaultStyle = [`bg: ${bg}`, `color: ${col}`, br, bd, `font: ${r2(num(cs.fontSize))}px w${cs.fontWeight}`].filter(Boolean).join(", ");
+      const hoverCss = matchPseudo(el, "hover") || undefined;
+      const focusCss = matchPseudo(el, "focus") || matchPseudo(el, "focus-visible") || undefined;
+      const activeCss = matchPseudo(el, "active") || undefined;
+
+      let probedOutcome = "";
+      let probeStatus = "Inspected (CSS/DOM)";
+
+      if (href) {
+        if (href.startsWith("#")) {
+          const tgtSec = sectionsMeta.find(s => s.domId === href.slice(1));
+          probedOutcome = `In-page anchor link scrolling to ${href}${tgtSec ? ` (${tgtSec.title})` : ""}`;
+        } else {
+          probedOutcome = `Navigates to ${href}${target === "_blank" ? " (new tab)" : ""}`;
+        }
+      } else if (tag === "button" || role === "button" || role === "tab" || tag === "summary") {
+        const unsafe = /install|download|copy|open|delete|remove|submit|pay|buy|checkout|login|sign|logout|reset|clear|scan|stop|close|dismiss|reinstall/i.test(label + " " + (el.id || ""));
+        const isSafeSwitch = !unsafe && (role === "tab" || el.hasAttribute("data-pstep") || el.hasAttribute("data-sstep") || el.hasAttribute("data-browser") || el.hasAttribute("aria-controls") || el.hasAttribute("aria-selected") || el.hasAttribute("aria-expanded") || tag === "summary");
+        if (isSafeSwitch && probedCount < 14) {
+          probedCount++;
+          const origY = window.scrollY;
+          const prevActive = el.parentElement ? [...el.parentElement.children].find(c => c.classList.contains("active") || c.getAttribute("aria-selected") === "true") : null;
+          const changes = [];
+          const mo = new MutationObserver(muts => {
+            for (const m of muts) {
+              if (m.target.id === "cs-host" || (m.target.closest && m.target.closest("#cs-host"))) continue;
+              if (m.type === "characterData" && m.target.parentElement) {
+                changes.push(`${elSelector(m.target.parentElement)} text -> "${tidy(m.target.parentElement.textContent).slice(0, 60)}"`);
+              } else if (m.type === "attributes") {
+                if (m.attributeName === "class" && m.target.classList.contains("active")) changes.push(`${elSelector(m.target)} became .active`);
+                else if (m.attributeName === "href" || m.attributeName === "aria-selected" || m.attributeName === "aria-expanded") {
+                  changes.push(`${elSelector(m.target)}[${m.attributeName}]="${m.target.getAttribute(m.attributeName)}"`);
+                }
+              }
+            }
+          });
+          let scrolledTarget = null;
+          const origScrollTo = window.scrollTo.bind(window);
+          try {
+            window.open = () => null;
+            if (navigator.clipboard && origClip) navigator.clipboard.writeText = async () => {};
+            window.scrollTo = (a, b) => {
+              const topVal = typeof a === "object" && a ? a.top : b;
+              if (Number.isFinite(topVal)) scrolledTarget = Math.round(topVal);
+            };
+            mo.observe(document.body, { subtree: true, attributes: true, characterData: true, attributeFilter: ["class", "aria-selected", "aria-expanded", "href", "hidden"] });
+            el.click();
+            await sleep(40);
+          } catch (_) {
+          } finally {
+            mo.disconnect();
+            window.scrollTo = origScrollTo;
+            window.open = origOpen;
+            if (navigator.clipboard && origClip) navigator.clipboard.writeText = origClip;
+          }
+          const uniqChanges = [...new Set(changes)].slice(0, 5);
+          const parts = [];
+          if (scrolledTarget !== null) parts.push(`Scrolls window to y ≈ ${scrolledTarget}px`);
+          if (uniqChanges.length) parts.push(`DOM updates: ${uniqChanges.join("; ")}`);
+          probedOutcome = parts.length ? parts.join(" | ") : "Clicked without immediate DOM/scroll mutation (may require user gesture or async state)";
+          probeStatus = "Observed (probed)";
+          // Restore previous active tab/state if changed
+          try {
+            if (prevActive && prevActive !== el) prevActive.click();
+            origScrollTo(0, origY);
+          } catch (_) {}
+        } else if (unsafe) {
+          probeStatus = "Skipped (side-effect guarded)";
+          probedOutcome = "Skipped synthetic click (external/clipboard/install/action button) — inspect JS handler or test manually";
+        } else {
+          probeStatus = "Unknown";
+          probedOutcome = "Click handler not auto-probed (no declarative tab/step/aria attributes)";
+        }
+      }
+
+      items.push({
+        id: `INT-${String(items.length + 1).padStart(2, "0")}`,
+        sectionId,
+        tag,
+        role,
+        type,
+        label: label.slice(0, 80),
+        href,
+        target,
+        docBounds: { x: r2(r.left + sx), y: r2(r.top + sy), width: r2(r.width), height: r2(r.height) },
+        defaultStyle,
+        hoverCss,
+        focusCss,
+        activeCss,
+        probedOutcome,
+        probeStatus
+      });
+    }
+    return { items, probedCount };
+  }
+
+  function buildSiteAnalysis(sectionsMeta, envInfo, cssInfo, scrollRes, interactionInfo, cap) {
+    const assetRecords = [];
+    const seenAssetEl = new Map();
+    const registerAsset = (el, rec) => {
+      const id = `ASSET-${String(assetRecords.length + 1).padStart(2, "0")}`;
+      assetRecords.push({ assetId: id, ...rec });
+      if (el) seenAssetEl.set(el, id);
+      return id;
+    };
+
+    const parentClipped = el => {
+      const p = el.parentElement;
+      if (!p || p === document.body) return false;
+      const pcs = getComputedStyle(p);
+      if (!(/hidden|clip/.test(pcs.overflowX) || /hidden|clip/.test(pcs.overflowY))) return false;
+      const er = el.getBoundingClientRect(), pr = p.getBoundingClientRect();
+      return er.width > pr.width + 2 || er.height > pr.height + 2 || er.left < pr.left - 2 || er.right > pr.right + 2 || er.top < pr.top - 2 || er.bottom > pr.bottom + 2;
+    };
+    const isActuallyVisible = el => {
+      for (let cur = el; cur && cur.nodeType === 1; cur = cur.parentElement) {
+        if (cur.hasAttribute("hidden")) return false;
+        const cs = getComputedStyle(cur);
+        if (cs.display === "none" || cs.visibility === "hidden") return false;
+      }
+      return true;
+    };
+
+    const sx = window.scrollX, sy = window.scrollY;
+    for (const sec of sectionsMeta) {
+      sec.docBounds = rect1x(sec.el, sx, sy);
+      const imgs = sec.el.querySelectorAll("img");
+      for (const img of imgs) {
+        if (!isActuallyVisible(img)) continue;
+        const r = img.getBoundingClientRect();
+        const cs = getComputedStyle(img);
+        const url = img.currentSrc || img.getAttribute("src") || "";
+        const isLogo = /logo|brand|mascot|icon/i.test((img.alt || "") + " " + (img.className || "") + " " + url) && r.width <= 420;
+        const inBg = !!img.closest("[class*='bg']") || (cs.position === "absolute" && r.width > 120) || (img.parentElement && getComputedStyle(img.parentElement).position === "absolute" && r.width > 120);
+        const role = inBg ? "background-visual" : isLogo ? "brand-or-mascot-image" : "foreground-content-image";
+        registerAsset(img, {
+          kind: "img",
+          url: url || "(missing src)",
+          alt: img.alt || "",
+          sectionId: sec.sectionId,
+          elementLabel: elSelector(img),
+          role,
+          intrinsicSize: img.naturalWidth > 0 ? `${img.naturalWidth}×${img.naturalHeight}px` : "0×0 (unloaded/unknown)",
+          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
+          docBounds: rect1x(img, sx, sy),
+          parentRelBounds: relRect1x(img, img.parentElement),
+          objectFit: cs.objectFit,
+          objectPosition: cs.objectPosition,
+          maskImage: (cs.maskImage || cs.webkitMaskImage || "none") !== "none" ? (cs.maskImage || cs.webkitMaskImage) : undefined,
+          mixBlendMode: cs.mixBlendMode !== "normal" ? cs.mixBlendMode : undefined,
+          clipPath: cs.clipPath !== "none" ? cs.clipPath : undefined,
+          borderRadius: cs.borderRadius !== "0px" ? cs.borderRadius : undefined,
+          opacity: r2(parseFloat(cs.opacity)),
+          filter: cs.filter !== "none" ? cs.filter : undefined,
+          transform: cs.transform !== "none" ? cs.transform : undefined,
+          croppedByParent: parentClipped(img),
+          loadingStatus: img.complete && img.naturalWidth > 0 ? "loaded" : img.complete ? "broken" : "pending",
+          confidence: img.complete && img.naturalWidth > 0 ? "Observed" : "Unavailable"
+        });
+      }
+
+      const svgs = sec.el.querySelectorAll("svg");
+      for (const svg of svgs) {
+        if (svg.closest("#cs-host")) continue;
+        const r = svg.getBoundingClientRect();
+        if (r.width < 1 && r.height < 1) continue;
+        const cs = getComputedStyle(svg);
+        const shapes = {};
+        const colors = new Set();
+        const elemSummaries = [];
+        const shapeEls = [...svg.querySelectorAll("path,polyline,polygon,circle,ellipse,rect,line")];
+        for (const shEl of shapeEls) {
+          const st = shEl.tagName.toLowerCase();
+          shapes[st] = (shapes[st] || 0) + 1;
+          const scs = getComputedStyle(shEl);
+          if (scs.fill && scs.fill !== "none") colors.add(normColor(scs.fill) || scs.fill);
+          if (scs.stroke && scs.stroke !== "none") colors.add(normColor(scs.stroke) || scs.stroke);
+          if (shapeEls.length <= 14) {
+            const pts = shEl.getAttribute("points") ? ` points="${shEl.getAttribute("points")}"` : "";
+            const dAttr = shEl.getAttribute("d") ? ` d="${shEl.getAttribute("d").slice(0, 48)}"` : "";
+            const geom = st === "circle" ? ` cx=${shEl.getAttribute("cx")} cy=${shEl.getAttribute("cy")} r=${shEl.getAttribute("r")}` : "";
+            elemSummaries.push(`${elSelector(shEl)}${pts}${geom}${dAttr}`);
+          }
+        }
+        registerAsset(svg, {
+          kind: "inline-svg",
+          url: `inline-svg:${elSelector(svg)}`,
+          alt: svg.getAttribute("aria-label") || "",
+          sectionId: sec.sectionId,
+          elementLabel: elSelector(svg),
+          role: r.width >= 200 ? "diagram-or-illustration-svg" : "icon-or-avatar-svg",
+          intrinsicSize: svg.getAttribute("viewBox") ? `viewBox(${svg.getAttribute("viewBox")})` : "no viewBox",
+          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
+          docBounds: rect1x(svg, sx, sy),
+          parentRelBounds: relRect1x(svg, svg.parentElement),
+          opacity: r2(parseFloat(cs.opacity)),
+          croppedByParent: parentClipped(svg),
+          svgSummary: { viewBox: svg.getAttribute("viewBox") || undefined, shapes, colors: [...colors].slice(0, 8), elements: elemSummaries.length ? elemSummaries : undefined },
+          loadingStatus: "inline",
+          confidence: "Observed"
+        });
+      }
+
+      for (const cv of sec.el.querySelectorAll("canvas")) {
+        if (cv.closest("#cs-host")) continue;
+        const r = cv.getBoundingClientRect();
+        let status = "rendered";
+        try { cv.toDataURL(); } catch (_) { status = "tainted-canvas"; }
+        registerAsset(cv, {
+          kind: "canvas",
+          url: `canvas:${elSelector(cv)}`,
+          sectionId: sec.sectionId,
+          elementLabel: elSelector(cv),
+          role: getComputedStyle(cv).position === "absolute" ? "animated-background-canvas" : "canvas-visual",
+          intrinsicSize: `${cv.width}×${cv.height}px`,
+          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
+          docBounds: rect1x(cv, sx, sy),
+          parentRelBounds: relRect1x(cv, cv.parentElement),
+          loadingStatus: status,
+          confidence: "Observed"
+        });
+      }
+
+      for (const v of sec.el.querySelectorAll("video")) {
+        const r = v.getBoundingClientRect();
+        const url = v.currentSrc || v.src || v.poster || "(no src)";
+        registerAsset(v, {
+          kind: "video",
+          url,
+          sectionId: sec.sectionId,
+          elementLabel: elSelector(v),
+          role: "video-media",
+          intrinsicSize: v.videoWidth ? `${v.videoWidth}×${v.videoHeight}px` : "unknown",
+          renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
+          docBounds: rect1x(v, sx, sy),
+          parentRelBounds: relRect1x(v, v.parentElement),
+          objectFit: getComputedStyle(v).objectFit,
+          loadingStatus: v.readyState >= 2 ? "loaded" : "metadata-only",
+          confidence: "Observed"
+        });
+      }
+
+      // CSS background images inside section
+      for (const el of sec.el.querySelectorAll("*")) {
+        const cs = getComputedStyle(el);
+        for (const l of bgLayers(cs, { urls: new Set() })) {
+          if (l.kind === "image" && l.url) {
+            const r = el.getBoundingClientRect();
+            registerAsset(null, {
+              kind: "css-bg",
+              url: l.url,
+              sectionId: sec.sectionId,
+              elementLabel: elSelector(el),
+              role: "css-background-image",
+              intrinsicSize: "unknown (CSS background)",
+              renderedSize: `${r2(r.width)}×${r2(r.height)}px`,
+              docBounds: rect1x(el, sx, sy),
+              parentRelBounds: relRect1x(el, el.parentElement),
+              backgroundSize: l.size,
+              backgroundPosition: l.position,
+              backgroundRepeat: l.repeat,
+              loadingStatus: "inspected-from-css",
+              confidence: "Inspected"
+            });
+          }
+        }
+      }
+    }
+
+    // Build section specifications with full element trees (no 240-line global cap!)
+    const allAnims = [...scrollRes.animations];
+    const sections = sectionsMeta.map(sec => {
+      const stageEl = sec.stickyEl || sec.el;
+      const stageRect = stageEl.getBoundingClientRect();
+      const compositionNotes = [];
+      const layeringNotes = [];
+
+      if (sec.sticky) {
+        compositionNotes.push(
+          `Outer track \`${elSelector(sec.el)}\` spans ${sec.docBounds.height}px (${sec.sticky.trackViewportMultiple}× viewport height) while inner \`${sec.sticky.selector}\` uses \`position: ${sec.sticky.position}; top: ${sec.sticky.topPx}px\` (${sec.sticky.viewportBounds.width}×${sec.sticky.viewportBounds.height}px pinned viewport).`
+        );
+      }
+      if (sec.marginTopPx < -10) {
+        layeringNotes.push(`Overlaps previous section via \`margin-top: ${sec.marginTopPx}px\` and \`z-index: ${sec.zIndex}\` (stacking curtain effect).`);
+      }
+
+      // Inspect direct & near-stage children for absolute overlays, alignment, cropping
+      const absLayers = [], flowLayers = [];
+      for (const c of stageEl.children) {
+        if (c.id === "cs-host") continue;
+        const ccs = getComputedStyle(c);
+        if (ccs.display === "none") continue;
+        const cb = relRect1x(c, stageEl);
+        const info = { el: c, sel: elSelector(c), cs: ccs, cb };
+        if (ccs.position === "absolute" || ccs.position === "fixed") absLayers.push(info);
+        else flowLayers.push(info);
+      }
+      if (absLayers.length && flowLayers.length) {
+        layeringNotes.push(
+          `Layered composition: ${absLayers.map(a => `\`${a.sel}\` (absolute, z:${a.cs.zIndex}, ${a.cb.width}×${a.cb.height}px)`).join(", ")} layered alongside flow container(s) ${flowLayers.map(f => `\`${f.sel}\` (pos:${f.cs.position}, z:${f.cs.zIndex})`).join(", ")}.`
+        );
+      }
+
+      // Check off-viewport / scroll-staged children inside section
+      const offStage = [];
+      for (const c of stageEl.querySelectorAll("article,div,section")) {
+        if (c.id === "cs-host") continue;
+        const ccs = getComputedStyle(c);
+        if (ccs.position !== "absolute") continue;
+        const rel = relRect1x(c, stageEl);
+        if (rel.y > stageRect.height - 10) {
+          offStage.push(`${elSelector(c)} starts at relY=${rel.y}px (below sticky stage)`);
+        } else if (rel.x > stageRect.width - 10) {
+          offStage.push(`${elSelector(c)} starts at relX=${rel.x}px (to right of stage)`);
+        }
+      }
+      if (offStage.length) {
+        compositionNotes.push(`Scroll-staged off-viewport elements at scroll=0: ${offStage.slice(0, 8).join("; ")}.`);
+      }
+
+      // Check cropped assets in this section
+      const secAssets = assetRecords.filter(a => a.sectionId === sec.sectionId);
+      for (const a of secAssets) {
+        if (a.croppedByParent) {
+          compositionNotes.push(`Asset ${a.assetId} (\`${a.elementLabel}\`, ${a.renderedSize}) extends beyond its \`overflow: hidden\` parent and is visually cropped.`);
+        }
+      }
+
+      const hTrack = scrollRes.horizontalTracks.find(h => h.sectionId === sec.sectionId) || null;
+      if (hTrack) {
+        compositionNotes.push(
+          `Horizontal scroll rail \`${hTrack.trackSelector}\`: ${hTrack.trackTotalWidth}px wide across ${hTrack.panelCount} panels (${hTrack.panelWidth}×${hTrack.panelHeight}px each) inside a ${hTrack.viewportWidth}px clipped viewport; vertical scroll drives horizontal translation (${hTrack.totalTranslateXPx}px).`
+        );
+      }
+
+      // Internal container description
+      let internalContainer = null;
+      if (sec.containerEl) {
+        const ccs = getComputedStyle(sec.containerEl);
+        const layoutParts = [`display: ${ccs.display}`];
+        if (ccs.display.includes("flex")) layoutParts.push(`direction: ${ccs.flexDirection}`, `justify: ${ccs.justifyContent}`, `align: ${ccs.alignItems}`, `wrap: ${ccs.flexWrap}`);
+        if (ccs.display.includes("grid")) layoutParts.push(`cols: ${ccs.gridTemplateColumns}`, `rows: ${ccs.gridTemplateRows}`);
+        if (num(ccs.gap) > 0) layoutParts.push(`gap: ${ccs.gap}`);
+        internalContainer = {
+          selector: elSelector(sec.containerEl),
+          bounds: relRect1x(sec.containerEl, sec.el),
+          maxWidth: ccs.maxWidth !== "none" ? ccs.maxWidth : undefined,
+          padding: [ccs.paddingTop, ccs.paddingRight, ccs.paddingBottom, ccs.paddingLeft].join(" "),
+          layoutModel: layoutParts.join(", ")
+        };
+      }
+
+      // Typography hierarchy in section
+      const typographyRoles = [];
+      const seenTypo = new Set();
+      for (const tEl of sec.el.querySelectorAll("h1,h2,h3,h4,p,a,button,span,strong,code,li")) {
+        if (tEl.closest("#cs-host") || !isActuallyVisible(tEl)) continue;
+        const tcs = getComputedStyle(tEl);
+        if (tcs.display === "none" || tcs.visibility === "hidden") continue;
+        const ownTxt = [...tEl.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).map(n => tidy(n.data)).join(" ");
+        const txt = ownTxt || (tEl.children.length === 0 ? tidy(tEl.textContent) : "");
+        if (!txt) continue;
+        const tag = tEl.tagName.toLowerCase();
+        const role = /^h1$/.test(tag) ? "main-heading" : /^h[2-4]$/.test(tag) ? "section-heading"
+          : tag === "a" || tag === "button" ? "interactive-label"
+          : tag === "p" ? "paragraph" : "supporting-label";
+        const fs = r2(num(tcs.fontSize));
+        const key = `${role}|${fs}|${tcs.fontWeight}|${normColor(tcs.color)}`;
+        if (seenTypo.has(key) || typographyRoles.length >= 16) continue;
+        seenTypo.add(key);
+        typographyRoles.push({
+          role,
+          sample: txt.slice(0, 64),
+          font: (tcs.fontFamily || "").split(",")[0].replace(/["']/g, "").trim(),
+          sizePx: fs,
+          weight: String(tcs.fontWeight),
+          lineHeight: tcs.lineHeight,
+          letterSpacing: tcs.letterSpacing,
+          color: normColor(tcs.color) || tcs.color,
+          align: tcs.textAlign
+        });
+      }
+
+      // Build clean per-section element tree (parent-relative coords, collapsing pure unstyled single-child wrappers)
+      const elementTree = [];
+      const MAX_SEC_LINES = 140;
+      const emitTree = (el, parentEl, depth) => {
+        if (elementTree.length >= MAX_SEC_LINES || depth > 14 || !el || el.nodeType !== 1 || el.id === "cs-host") return;
+        const t = el.tagName.toLowerCase();
+        if (SKIP.has(el.tagName.toUpperCase())) return;
+        const cs = getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden") return;
+        const rb = relRect1x(el, parentEl);
+        if (rb.width < 0.5 && rb.height < 0.5 && cs.display !== "contents") return;
+
+        const bg = normColor(cs.backgroundColor);
+        const bgGrad = cs.backgroundImage && cs.backgroundImage !== "none" ? normColorsInCss(cs.backgroundImage, cs.color) : "";
+        const hasBd = num(cs.borderTopWidth) > 0 || num(cs.borderBottomWidth) > 0;
+        const blurFx = (cs.backdropFilter || cs.webkitBackdropFilter || "none") !== "none" ? (cs.backdropFilter || cs.webkitBackdropFilter) : "";
+        const isPos = cs.position !== "static";
+        const isFlexGrid = /flex|grid/.test(cs.display);
+        const isStyled = !!(bg || bgGrad || hasBd || blurFx || cs.boxShadow !== "none" || cs.transform !== "none" || parseFloat(cs.opacity) < 0.99 || el.id || isPos || isFlexGrid);
+        const kids = [...el.children].filter(k => k.id !== "cs-host" && !SKIP.has(k.tagName.toUpperCase()) && getComputedStyle(k).display !== "none");
+        const ownTxt = [...el.childNodes].filter(n => n.nodeType === 3 && n.data.trim()).map(n => tidy(n.data)).join(" ");
+
+        // Collapse pure unstyled wrapper div with 1 child and no own text
+        if (depth > 0 && t === "div" && !isStyled && kids.length === 1 && !ownTxt) {
+          emitTree(kids[0], parentEl, depth);
+          return;
+        }
+
+        const pad = "  ".repeat(depth);
+        const parts = [`rel:(${rb.x},${rb.y})`, `size:${rb.width}x${rb.height}`];
+        if (cs.position !== "static") parts.push(`pos:${cs.position}`);
+        if (cs.zIndex !== "auto") parts.push(`z:${cs.zIndex}`);
+        if (cs.display !== "block") parts.push(`display:${cs.display}`);
+        if (cs.display.includes("flex") && cs.flexDirection !== "row") parts.push(`dir:${cs.flexDirection}`);
+        if (cs.display.includes("grid") && cs.gridTemplateColumns !== "none") parts.push(`cols:${cs.gridTemplateColumns}`);
+        if (num(cs.gap) > 0) parts.push(`gap:${cs.gap}`);
+        if (bg) parts.push(`bg:${bg}`);
+        if (bgGrad) parts.push(`bgImg:${bgGrad.slice(0, 120)}`);
+        if (hasBd) parts.push(`border:${cs.borderTopWidth} ${normColor(cs.borderTopColor) || cs.borderTopColor}`);
+        if (cs.borderRadius !== "0px") parts.push(`r:${cs.borderRadius}`);
+        if (blurFx) parts.push(`blur:${blurFx}`);
+        if (cs.mixBlendMode !== "normal") parts.push(`blend:${cs.mixBlendMode}`);
+        if (parseFloat(cs.opacity) < 0.99) parts.push(`op:${r2(parseFloat(cs.opacity))}`);
+        if (cs.transform !== "none") parts.push(`tr:${cs.transform}`);
+        const href = el.getAttribute("href");
+        if (href) parts.push(`href:${JSON.stringify(href)}`);
+
+        const assetId = seenAssetEl.get(el);
+        if (assetId) parts.push(`asset:${assetId}`);
+        if (ownTxt) parts.push(`text:${JSON.stringify(ownTxt.slice(0, 110))} (${r2(num(cs.fontSize))}px w${cs.fontWeight} ${normColor(cs.color) || cs.color})`);
+        else if (!kids.length && tidy(el.textContent)) parts.push(`text:${JSON.stringify(tidy(el.textContent).slice(0, 110))}`);
+
+        elementTree.push(`${pad}- ${elSelector(el)}: { ${parts.join(", ")} }`);
+        for (const k of kids) {
+          if (elementTree.length >= MAX_SEC_LINES) { elementTree.push(`${pad}  # ... additional child nodes omitted at ${MAX_SEC_LINES}-line section cap`); break; }
+          emitTree(k, el, depth + 1);
+        }
+      };
+      emitTree(sec.el, sec.el.parentElement || document.body, 0);
+
+      const secAnims = allAnims.filter(a => a.sectionId === sec.sectionId);
+      const secInts = interactionInfo.items.filter(i => i.sectionId === sec.sectionId);
+      const semanticRole = sec.isTopNav ? "navbar" : sec.isFooter ? "footer"
+        : hTrack ? "horizontal-scroll-section"
+        : secAnims.length >= 2 && sec.sticky ? "scroll-animated-sticky-section"
+        : sec.order === 2 && sec.el.querySelector("h1") ? "hero"
+        : "content-section";
+
+      const confidenceNotes = [
+        "Section geometry, computed styles, and text hierarchy: [Observed]",
+        secAnims.length ? `Scroll/runtime animations (${secAnims.length} detected): [Observed]` : "No runtime animations observed in this section: [Observed]",
+        cssInfo.blockedStylesheets.length ? `Cross-origin stylesheets blocked (${cssInfo.blockedStylesheets.length}); CSS rules from accessible sheets: [Inspected]` : "All page stylesheets accessible: [Inspected]"
+      ];
+
+      return {
+        sectionId: sec.sectionId,
+        order: sec.order,
+        tag: sec.tag,
+        domId: sec.domId || undefined,
+        className: sec.className || undefined,
+        role: sec.role || undefined,
+        title: sec.title,
+        semanticRole,
+        docBounds: sec.docBounds,
+        marginTopPx: sec.marginTopPx,
+        marginBottomPx: sec.marginBottomPx,
+        zIndex: sec.zIndex,
+        overflow: sec.overflow,
+        background: sec.background,
+        sticky: sec.sticky,
+        internalContainer,
+        horizontalTrack: hTrack,
+        compositionNotes,
+        layeringNotes,
+        typographyRoles,
+        elementTree,
+        assetIds: secAssets.map(a => a.assetId),
+        animationIds: secAnims.map(a => a.id),
+        interactionIds: secInts.map(i => i.id),
+        confidenceNotes
+      };
+    });
+
+    const limitations = [
+      "Tampermonkey userscript sandbox cannot capture full-page raster PNG screenshots (`captureVisibleTab` requires browser extension or headless CDP); visual pixel diffing requires external screenshot capture.",
+      "Responsive breakpoints are [Inspected] from CSSOM `@media` rules rather than live-rendered at resized tablet/mobile viewports; live mobile layout remains [Untested] unless re-scanned at mobile viewport."
+    ];
+    if (cssInfo.blockedStylesheets.length) {
+      limitations.push(`${cssInfo.blockedStylesheets.length} cross-origin stylesheet(s) blocked CSSOM inspection (${cssInfo.blockedStylesheets.join(", ")}).`);
+    }
+
+    return {
+      scannerVersion: SCANNER,
+      capturedAt: new Date().toISOString(),
+      viewport: { width: innerWidth, height: innerHeight, devicePixelRatio: S },
+      documentSize: { width: Math.round(cap.root.bounds.width / S), height: Math.round(cap.root.bounds.height / S) },
+      frameworks: envInfo.frameworks,
+      fonts: envInfo.fonts,
+      cssVariables: cssInfo.cssVariables,
+      keyframes: cssInfo.keyframes,
+      breakpoints: cssInfo.breakpoints,
+      coverage: {
+        totalStylesheets: cssInfo.totalStylesheets,
+        accessibleStylesheets: cssInfo.accessibleStylesheets,
+        blockedStylesheets: cssInfo.blockedStylesheets,
+        scrollCheckpointsSampled: scrollRes.sampleCount,
+        probedInteractions: interactionInfo.probedCount,
+        visualScreenshotsAvailable: false,
+        limitations
+      },
+      sections,
+      animations: allAnims,
+      interactions: interactionInfo.items,
+      assets: assetRecords
+    };
+  }
+
   /* ───────────────────────── main scan ───────────────────────── */
   async function scan() {
     if (busy) return;
@@ -1502,16 +2729,23 @@
     const doScroll = $("autoscroll") ? $("autoscroll").checked : captureMode !== "viewport";
     const viewOnly = !doScroll;
     try {
-      progress(1, "Preparing", "Loading fonts and resolving lazy images…");
+      progress(1, "Preparing", "Waiting for preloader, fonts and lazy images…");
+      await waitPreloader();
       document.querySelectorAll('img[loading="lazy"],iframe[loading="lazy"]').forEach(n => { n.loading = "eager"; });
       document.querySelectorAll("img[data-src],img[data-lazy-src]").forEach(img => { if (!img.currentSrc && !img.getAttribute("src")) img.src = img.dataset.src || img.dataset.lazySrc; });
       document.querySelectorAll("source[data-srcset]").forEach(s => { if (!s.getAttribute("srcset")) s.srcset = s.dataset.srcset; });
       try { await Promise.race([document.fonts.ready, sleep(2000)]); } catch (_) {}
 
+      const envInfo = inspectEnvironment();
+      const cssInfo = inspectStyleSheets();
+      const sectionsMeta = discoverSections();
+      const scrollProbe = createScrollProbe(sectionsMeta);
+
       const win = { el: scrollEl(), isWin: true, v: true, h: false, harvest: null };
       entries.push(win);
       if (!viewOnly) {
-        await scrollEntry(win, "Page", 2, 30, origScroll);
+        await scrollEntry(win, "Page", 2, 30, origScroll, scrollProbe.checkpoints, y => scrollProbe.sample(y));
+        scrollProbe.sampleReturnToZero();
         const done = new Set();
         for (let round = 0; round < 3; round++) {
           const found = findScrollers(done);
@@ -1528,7 +2762,8 @@
       await waitAssets();
       if (!viewOnly) {
         for (const en of entries) goto(en, 0, 0);
-        await sleep(200);
+        await waitRaf2();
+        await sleep(160);
       }
 
       progress(62, "Analyzing design", "Reading layout, colors, text lines, gradients, SVGs and geometry…");
@@ -1538,6 +2773,18 @@
       restoreFns.forEach(f => { try { f(); } catch (_) {} }); restoreFns.length = 0;
       hideHost(false);
       checkCancel();
+
+      progress(72, "Probing behavior", "Inspecting canvas animations, section composition & interactions…");
+      const canvasAnims = await probeCanvasAnimations(sectionsMeta);
+      const scrollRes = scrollProbe.finalize();
+      scrollRes.animations.push(...canvasAnims);
+      const analysis = buildSiteAnalysis(sectionsMeta, envInfo, cssInfo, scrollRes, { items: [], probedCount: 0 }, cap);
+      const interactionInfo = await probeInteractions(sectionsMeta, cssInfo);
+      analysis.interactions = interactionInfo.items;
+      analysis.coverage.probedInteractions = interactionInfo.probedCount;
+      for (const sec of analysis.sections) {
+        sec.interactionIds = interactionInfo.items.filter(i => i.sectionId === sec.sectionId).map(i => i.id);
+      }
 
       progress(80, "Embedding images", `${assetUrls.size} image(s) queued (no-popup CORS mode)…`);
       const assets = embed ? await inlineAssets(assetUrls, allowGmProxy) : {};
@@ -1553,13 +2800,12 @@
           imageCount: cap.stats.images, svgCount: cap.stats.svg, scrollAreas: entries.length - 1, virtualRowsRecovered: cap.recovered,
           nodeLimitReached: cap.ctx.seen >= MAX_NODES, imagesEmbedded: embed, imageFailures: failed, fonts,
           notes: "Lengths are CSS px multiplied by canvas.devicePixelRatio. Child bounds are relative to the parent node. Image URLs in asset.url and style.backgroundLayers[].url are keys into the top-level `assets` map (data URIs)." },
-        assets, document: cap.root
+        assets, analysis, document: cap.root
       };
       $("s-el").textContent = cap.stats.elements.toLocaleString(); $("s-tx").textContent = cap.stats.text.toLocaleString();
       $("s-im").textContent = cap.stats.images.toLocaleString(); $("s-sv").textContent = cap.stats.svg.toLocaleString();
       busy = false;
-      progress(100, "Scan complete", `${Math.round(cap.root.bounds.height / S)}px tall · ${entries.length - 1} inner scroll area(s)` +
-        (cap.recovered ? ` · ${cap.recovered} virtualized rows recovered` : "") + (failed ? ` · ${failed} image(s) could not be embedded` : ""));
+      progress(100, "Scan complete", `${Math.round(cap.root.bounds.height / S)}px tall · ${analysis.sections.length} sections · ${analysis.animations.length} animations · ${analysis.assets.length} assets`);
       $("download").disabled = $("copy").disabled = $("aispec").disabled = false;
     } catch (e) {
       busy = false;
@@ -1579,77 +2825,200 @@
   function buildAgentSpec(res) {
     const scale = res.canvas && res.canvas.devicePixelRatio > 1 ? res.canvas.devicePixelRatio : 1;
     const px = v => Math.round((v || 0) / scale);
-    const bgMap = new Map(), fgMap = new Map(), bdMap = new Map(), gradSet = new Set(), radMap = new Map(), fontMap = new Map(), widthMap = new Map();
+    const bgMap = new Map(), fgMap = new Map(), bdMap = new Map(), gradSet = new Set(), shadowSet = new Set(), radMap = new Map(), fontMap = new Map(), widthMap = new Map();
     const bump = (m, k) => { if (k) m.set(k, (m.get(k) || 0) + 1); };
     const topK = (m, n) => [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
-    const links = [], media = [];
-    const txtOf = n => n.type === "text" && n.text ? n.text.trim() : (n.children || []).map(txtOf).filter(Boolean).join(" ");
+
     (function walk(n, d) {
       const st = n.style || {}, w = px(n.bounds.width), h = px(n.bounds.height);
       bump(bgMap, st.backgroundColor); bump(fgMap, st.fill || st.color); bump(bdMap, st.borderColor || (st.outline && st.outline.color));
       if (Array.isArray(st.backgroundLayers)) st.backgroundLayers.forEach(l => { if (l.kind === "gradient" && l.value) gradSet.add(l.value); });
+      if (st.boxShadow) shadowSet.add(st.boxShadow);
       if (Array.isArray(st.radii) && st.radii.some(r => r > 0)) bump(radMap, st.radii.map(r => px(r) + "px").join(" "));
       if (n.type === "text" && n.text && n.text.trim()) bump(fontMap, `${st.fontFamily || "sans-serif"} · ${px(st.fontSize)}px · w${st.fontWeight || 400}`);
       if (d <= 4 && n.type === "container" && w >= 480 && w < px(res.canvas.width) - 40 && h >= 40) bump(widthMap, w + "px");
-      if ((n.tag === "a" || n.tag === "button" || (n.attrs && n.attrs.role === "button")) && links.length < 35) {
-        const lbl = txtOf(n).slice(0, 60) || n.name || n.tag;
-        links.push(`- **${lbl}** (<${n.tag}>)${n.attrs && n.attrs.href ? ` -> \`${n.attrs.href}\`` : ""}`);
-      }
-      if ((n.type === "image" || n.type === "video") && n.asset && n.asset.url && media.length < 25) {
-        const u = n.asset.url.startsWith("data:") ? `[embedded image ${w}x${h}px${n.asset.alt ? " - " + n.asset.alt.slice(0, 30) : ""}]` : n.asset.url;
-        media.push(`- ${n.type} (${w}x${h}px) ${u}`);
-      }
       (n.children || []).forEach(c => walk(c, d + 1));
     })(res.document, 0);
 
+    const a = res.analysis;
+    const pageW = px(res.canvas.width), pageH = px(res.canvas.height);
+    const vp = res.source.viewport || { width: pageW, height: 900 };
+    const rootBg = (res.document.style && res.document.style.backgroundColor) || "#ffffff";
     const out = [
-      `# Website Design Specification — ${res.source.title || location.hostname}`,
+      `# Website Design & Behavioral Specification — ${res.source.title || "Captured Site"}`,
       "",
-      "> Give this file to your AI coding agent (Antigravity, Cursor, Claude, v0) and ask it to build a React / Next.js / Tailwind site replicating this design.",
+      "> Complete reverse-engineered specification (layout, spatial composition, assets, typography, animations, scroll mechanics, interactions, and responsive rules) for AI coding agents.",
+      "> **Coordinate Convention:** All measurements are in **1× CSS pixels**. Document coordinates `(docX, docY)` originate at the top-left of the document at `scrollY = 0`. Parent-relative coordinates `rel:(x,y)` originate at the element's parent top-left.",
       "",
-      "## 1. Viewport & Meta",
-      `- **URL:** ${res.source.url}`,
-      `- **Canvas (1x CSS):** ${px(res.canvas.width)}px × ${px(res.canvas.height)}px`,
-      `- **Root Background:** \`${res.document.style.backgroundColor || "#ffffff"}\``,
+      "## Part A — Website Overview",
+      `- **URL:** ${res.source.url} \`[Observed]\``,
+      `- **Title:** ${res.source.title || "Untitled"} \`[Observed]\``,
+      `- **Capture Timestamp:** ${res.source.capturedAt || new Date().toISOString()} \`[Observed]\``,
+      `- **Viewport:** ${vp.width}px × ${vp.height}px · **Device Pixel Ratio:** ${scale} \`[Observed]\``,
+      `- **Full Document Dimensions (1× CSS):** ${pageW}px × ${pageH}px \`[Observed]\``,
+      `- **Root Background:** \`${rootBg}\` \`[Observed]\``,
+      `- **Detected Stack / Libraries:** ${a ? a.frameworks.join(", ") : "Unknown (legacy capture)"} \`[Inspected]\``,
+      `- **Totals:** ${a ? a.sections.length : "Unknown"} top-level sections · ${res.metadata ? res.metadata.elementCount : 0} DOM nodes · ${a ? a.assets.length : (res.metadata ? res.metadata.imageCount : 0)} mapped assets · ${a ? a.animations.length : 0} animations · ${a ? a.interactions.length : 0} interactive controls \`[Observed]\``,
+      ...(a ? [
+        `- **Inspection Coverage:** ${a.coverage.accessibleStylesheets}/${a.coverage.totalStylesheets} stylesheets inspected · ${a.coverage.scrollCheckpointsSampled} scroll checkpoints sampled · ${a.coverage.probedInteractions} safe interactive controls probed \`[Observed]\``,
+        "- **Known Limitations:**",
+        ...a.coverage.limitations.map(l => `  - ${l} \`[Unavailable/Untested]\``)
+      ] : ["- **Known Limitations:** Legacy JSON capture without live behavioral `analysis` payload; runtime scroll/animation/hover data is `Unknown`."]),
       "",
-      "## 2. Design Tokens",
-      `- **Backgrounds:** ${topK(bgMap, 8).map(([v, c]) => `\`${v}\` (${c})`).join(", ") || "default"}`,
-      `- **Text Colors:** ${topK(fgMap, 8).map(([v, c]) => `\`${v}\` (${c})`).join(", ") || "default"}`,
-      `- **Borders:** ${topK(bdMap, 6).map(([v, c]) => `\`${v}\` (${c})`).join(", ") || "none"}`,
-      `- **Container Widths:** ${topK(widthMap, 5).map(([v]) => `\`${v}\``).join(", ") || "full"}`,
-      `- **Border Radii:** ${topK(radMap, 6).map(([v]) => `\`${v}\``).join(", ") || "\`0px\`"}`,
-      ...(gradSet.size ? ["- **Gradients:**", ...[...gradSet].slice(0, 5).map(g => `  - \`${g}\``) ] : []),
-      "- **Typography Scale:**",
-      ...topK(fontMap, 10).map(([v, c]) => `  - \`${v}\` (×${c})`),
+      "## Part B — Global Design System",
+      "### Colors & Surfaces",
+      `- **Backgrounds:** ${topK(bgMap, 10).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || `\`${rootBg}\``}`,
+      `- **Text / Ink:** ${topK(fgMap, 10).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || "default"}`,
+      `- **Borders / Outlines:** ${topK(bdMap, 8).map(([v, c]) => `\`${v}\` (×${c})`).join(", ") || "none"}`,
+      ...(gradSet.size ? ["- **Gradients:**", ...[...gradSet].slice(0, 8).map(g => `  - \`${g}\``)] : []),
+      ...(a && Object.keys(a.cssVariables).length ? [
+        "- **CSS Custom Properties (`:root`):**",
+        ...Object.entries(a.cssVariables).slice(0, 30).map(([k, v]) => `  - \`${k}: ${v}\``)
+      ] : []),
       "",
-      "## 3. Section & Component Blueprint",
-      "```yaml"
+      "### Typography & Font Loading",
+      ...topK(fontMap, 12).map(([v, c]) => `- \`${v}\` (×${c})`),
+      ...(a && a.fonts.length ? [
+        "- **Font Loading Status (`document.fonts`):** " + a.fonts.slice(0, 12).map(f => `\`${f.family}\` w${f.weight} (${f.status})`).join(", ")
+      ] : []),
+      "",
+      "### Containers, Radii & Elevation",
+      `- **Container Widths:** ${topK(widthMap, 6).map(([v]) => `\`${v}\``).join(", ") || `\`${pageW}px\``}`,
+      `- **Border Radii:** ${topK(radMap, 8).map(([v]) => `\`${v}\``).join(", ") || "`0px`"}`,
+      ...(shadowSet.size ? ["- **Box Shadows:**", ...[...shadowSet].slice(0, 6).map(s => `  - \`${s}\``)] : [])
     ];
-    let lines = 0;
-    (function emit(n, d) {
-      if (lines >= 240 || d > 7) return;
-      const pad = "  ".repeat(d), st = n.style || {}, x = px(n.bounds.x), y = px(n.bounds.y), w = px(n.bounds.width), h = px(n.bounds.height);
-      if (n.type === "text" && n.text) {
-        out.push(`${pad}- text: ${JSON.stringify(n.text.replace(/\s+/g, " ").trim().slice(0, 120))} # ${px(st.fontSize)}px ${st.fill || st.color || ""} @ (${x},${y} ${w}x${h})`);
-        lines++; return;
+
+    if (a) {
+      out.push("", "## Part C — Complete Page Structure (Visual Top-to-Bottom Order)");
+      out.push("| # | Section ID | Semantic Role | Title | Doc Y..End (1× px) | Size (W×H) | Sticky / Track |");
+      out.push("|---|---|---|---|---|---|---|");
+      for (const s of a.sections) {
+        const yEnd = Math.round(s.docBounds.y + s.docBounds.height);
+        const stInfo = s.sticky
+          ? `${s.sticky.position} top:${s.sticky.topPx}px (${s.sticky.trackViewportMultiple}× vh${s.horizontalTrack ? `, H-rail ${s.horizontalTrack.panelCount} panels` : ""})`
+          : "normal flow";
+        out.push(`| ${s.order} | \`${s.sectionId}\` | ${s.semanticRole} | ${s.title.replace(/\|/g, "/")} | ${Math.round(s.docBounds.y)}–${yEnd}px | ${Math.round(s.docBounds.width)}×${Math.round(s.docBounds.height)}px | ${stInfo} |`);
       }
-      if (n.type === "image" || n.type === "video") {
-        const ref = n.asset && n.asset.url && !n.asset.url.startsWith("data:") ? n.asset.url : `[${n.type} ${w}x${h}]`;
-        out.push(`${pad}- ${n.type}: "${ref}" # @ (${x},${y} ${w}x${h})`);
-        lines++; return;
+
+      out.push("", "## Part D — Detailed Section Specifications");
+      for (const s of a.sections) {
+        out.push("", `### D.${s.order} ${s.title} (\`${s.sectionId}\`)`);
+        out.push(`1. **Identity:** \`<${s.tag}>\`${s.domId ? ` \`#${s.domId}\`` : ""}${s.className ? ` \`.${s.className.split(/\s+/).slice(0, 3).join(".")}\`` : ""} · Role: \`${s.semanticRole}\` \`[Observed]\``);
+        out.push(`2. **Document Bounds (scrollY=0, 1× CSS):** \`x=${s.docBounds.x}px, y=${s.docBounds.y}px, width=${s.docBounds.width}px, height=${s.docBounds.height}px\`${s.marginTopPx ? ` (margin-top: \`${s.marginTopPx}px\`)` : ""} · \`z-index: ${s.zIndex}\` · \`overflow: ${s.overflow}\` \`[Observed]\``);
+        if (s.sticky) {
+          out.push(`3. **Sticky / Scroll Track:** \`${s.sticky.selector}\` is \`position: ${s.sticky.position}; top: ${s.sticky.topPx}px\`, viewport box \`${s.sticky.viewportBounds.width}×${s.sticky.viewportBounds.height}px\`, outer track \`${s.sticky.outerTrackHeightPx}px\` (${s.sticky.trackViewportMultiple}× vh, scroll travel \`${s.sticky.scrollTravelPx}px\`), pinning verified during scroll: \`${s.sticky.pinnedObserved}\` \`[Observed]\``);
+        }
+        out.push(`4. **Background & Effects:** bg=\`${s.background.color || "transparent"}\`${s.background.layers.length ? `, layers=[${s.background.layers.join("; ")}]` : ""}${s.background.borderRadius ? `, radius=\`${s.background.borderRadius}\`` : ""}${s.background.border ? `, border=\`${s.background.border}\`` : ""}${s.background.backdropFilter ? `, backdrop-filter=\`${s.background.backdropFilter}\`` : ""}${s.background.boxShadow ? `, shadow=\`${s.background.boxShadow}\`` : ""} \`[Observed]\``);
+        if (s.internalContainer) {
+          out.push(`5. **Internal Container:** \`${s.internalContainer.selector}\` @ rel(${s.internalContainer.bounds.x},${s.internalContainer.bounds.y}) \`${s.internalContainer.bounds.width}×${s.internalContainer.bounds.height}px\`${s.internalContainer.maxWidth ? `, max-width: \`${s.internalContainer.maxWidth}\`` : ""}, padding: \`${s.internalContainer.padding}\`, layout: \`${s.internalContainer.layoutModel}\` \`[Observed]\``);
+        }
+        if (s.compositionNotes.length || s.layeringNotes.length) {
+          out.push("6. **Visual Composition & Layering:**");
+          for (const n of [...s.layeringNotes, ...s.compositionNotes]) out.push(`   - ${n} \`[Observed]\``);
+        }
+        if (s.horizontalTrack) {
+          const ht = s.horizontalTrack;
+          out.push(`7. **Horizontal Scroll Behavior (\`${ht.trackSelector}\`):**`);
+          out.push(`   - Mode: \`${ht.direction}\` · Track width: \`${ht.trackTotalWidth}px\` · Clipped viewport: \`${ht.viewportWidth}px\` · Panels: ${ht.panelCount} (\`${ht.panelWidth}×${ht.panelHeight}px\` each) · Total X shift: \`${ht.totalTranslateXPx}px\` over \`${ht.scrollTravelPx}px\` vertical scroll \`[${ht.confidence}]\``);
+          if (ht.dwellPlateaus.length) out.push(`   - Dwell plateaus: ${ht.dwellPlateaus.join("; ")} \`[Observed]\``);
+          for (const p of ht.panels) {
+            out.push(`   - **Panel ${String(p.index).padStart(2, "0")} — ${p.title}:** (${p.bounds.width}×${p.bounds.height}px) Copy: ${p.texts.map(t => `"${t}"`).join(" | ")}${p.assets.length ? ` · Assets: ${p.assets.join(", ")}` : ""}${p.buttons.length ? ` · Controls: ${p.buttons.join(", ")}` : ""}`);
+          }
+        }
+        if (s.typographyRoles.length) {
+          out.push("8. **Typography Hierarchy:**");
+          for (const tr of s.typographyRoles) {
+            out.push(`   - \`${tr.role}\`: ${tr.font} ${tr.sizePx}px w${tr.weight} lh:${tr.lineHeight} ls:${tr.letterSpacing} color:\`${tr.color}\` align:${tr.align} — e.g. \`${JSON.stringify(tr.sample)}\``);
+          }
+        }
+        out.push("9. **Element Hierarchy (parent-relative 1× CSS px):**");
+        out.push("```yaml");
+        out.push(...s.elementTree);
+        out.push("```");
+        if (s.assetIds.length) out.push(`10. **Assets in Section:** ${s.assetIds.join(", ")} (see Part H)`);
+        if (s.animationIds.length) out.push(`11. **Animations in Section:** ${s.animationIds.join(", ")} (see Part E)`);
+        if (s.interactionIds.length) out.push(`12. **Interactions in Section:** ${s.interactionIds.join(", ")} (see Part F)`);
+        out.push(`13. **Confidence & Missing Info:** ${s.confidenceNotes.join(" · ")}`);
       }
-      if (n.type === "svg") { out.push(`${pad}- svg_icon: "${n.name || "svg"}" # ${w}x${h} @ (${x},${y})`); lines++; return; }
-      const kids = n.children || [];
-      if (d > 0 && kids.length === 1 && !st.backgroundColor && !st.borderWidth && !(n.attrs && n.attrs.href) && !/^(header|nav|section|main|footer|button|a)$/.test(n.tag)) {
-        emit(kids[0], d); return;
+
+      out.push("", "## Part E — Animation Timeline");
+      if (a.animations.length) {
+        out.push("| ID | Section | Target | Kind | Trigger | Initial -> Peak -> Final | Scroll Window / Duration | Reversible | Confidence |");
+        out.push("|---|---|---|---|---|---|---|---|---|");
+        for (const an of a.animations) {
+          out.push(`| ${an.id} | \`${an.sectionId}\` | \`${an.target.replace(/\|/g, "/")}\` | ${an.kind} | ${an.trigger} | \`${an.initialState}\` -> \`${an.peakState}\` -> \`${an.finalState}\` | ${an.scrollWindow ? an.scrollWindow + " · " : ""}${an.duration} (${an.easing}) | ${an.reversible || "Unknown"} | ${an.confidence} |`);
+        }
+      } else {
+        out.push("- No CSS, WAAPI, Canvas, or scroll-driven animations were observed during capture. `[Observed]`");
       }
-      out.push(`${pad}- ${n.tag || n.type}: { pos: (${x},${y}), size: ${w}x${h}${st.display && st.display !== "block" ? ", display: " + st.display : ""}${st.backgroundColor ? ', bg: "' + st.backgroundColor + '"' : ""}${n.attrs && n.attrs.href ? ', href: "' + n.attrs.href + '"' : ""} }`);
-      lines++;
-      for (const k of kids) { if (lines >= 240) break; emit(k, d + 1); }
-    })(res.document, 0);
-    out.push("```");
-    if (links.length) out.push("", "## 4. Buttons & Links", ...links);
-    if (media.length) out.push("", "## 5. Media Inventory", ...media);
+      if (a.keyframes.length) {
+        out.push("", "### CSS `@keyframes` Inspected");
+        for (const kf of a.keyframes) out.push(`- \`@keyframes ${kf.name}\`: ${kf.summary} \`[Inspected]\``);
+      }
+
+      out.push("", "## Part F — Interaction Inventory");
+      if (a.interactions.length) {
+        for (const it of a.interactions) {
+          out.push(`- **${it.id} [${it.sectionId}]** \`<${it.tag}>\` **${JSON.stringify(it.label)}** @ doc(${it.docBounds.x},${it.docBounds.y}) ${it.docBounds.width}×${it.docBounds.height}px · Default: \`${it.defaultStyle}\`${it.hoverCss ? ` · Hover: \`${it.hoverCss}\`` : ""}${it.focusCss ? ` · Focus: \`${it.focusCss}\`` : ""} · Behavior: ${it.probedOutcome} \`[${it.probeStatus}]\``);
+        }
+      } else {
+        out.push("- No interactive controls detected.");
+      }
+
+      out.push("", "## Part G — Responsive Specification");
+      out.push(`- **Live Tested Viewport:** ${vp.width}×${vp.height}px (DPR ${scale}) \`[Observed]\``);
+      out.push("- **Untested Live Viewports:** Standard Tablet (~768px) and Mobile (~375px–390px) were NOT live-rendered in this single-viewport userscript pass; breakpoint rules below are `[Inspected]` from CSSOM `@media` rules.");
+      if (a.breakpoints.length) {
+        for (const bp of a.breakpoints) {
+          out.push(`- **\`@media ${bp.condition}\`** (${bp.ruleCount} CSS rules) \`[Inspected]\`:`);
+          for (const ch of bp.changes.slice(0, 16)) {
+            const propsStr = Object.entries(ch.properties).map(([k, v]) => `${k}: ${v}`).join("; ");
+            out.push(`  - \`${ch.selector}\`: \`${propsStr}\``);
+          }
+        }
+      } else {
+        out.push("- No accessible `@media` rules found in inspected stylesheets.");
+      }
+
+      out.push("", "## Part H — Asset Registry");
+      if (a.assets.length) {
+        for (const as of a.assets) {
+          const ref = as.url && as.url.startsWith("data:") ? `[embedded data URI, ${as.intrinsicSize}]` : as.url;
+          const extras = [
+            as.objectFit ? `object-fit:${as.objectFit}` : "",
+            as.objectPosition ? `object-pos:${as.objectPosition}` : "",
+            as.backgroundSize ? `bg-size:${as.backgroundSize}` : "",
+            as.maskImage ? `mask:${as.maskImage}` : "",
+            as.mixBlendMode ? `blend:${as.mixBlendMode}` : "",
+            as.croppedByParent ? "CROPPED_BY_PARENT" : "",
+            as.svgSummary ? `svg(${as.svgSummary.viewBox || "no-vb"}, shapes:${JSON.stringify(as.svgSummary.shapes)}${as.svgSummary.elements ? `, elements:[${as.svgSummary.elements.join("; ")}]` : ""})` : ""
+          ].filter(Boolean).join(" · ");
+          out.push(`- **${as.assetId}** [${as.sectionId}] \`${as.kind}\` (${as.role}) · Intrinsic: ${as.intrinsicSize} · Rendered: ${as.renderedSize} @ doc(${as.docBounds.x},${as.docBounds.y}) / rel(${as.parentRelBounds.x},${as.parentRelBounds.y}) · Status: \`${as.loadingStatus}\`${extras ? ` · ${extras}` : ""} · Ref: ${ref} \`[${as.confidence}]\``);
+        }
+      } else {
+        out.push("- No media/SVG/canvas assets recorded.");
+      }
+    }
+
+    out.push("", "## Part I — Reconstruction Instructions");
+    out.push("1. Preserve exact section order from **Part C** (do not merge distinct sticky/horizontal sections even if visually similar).");
+    out.push("2. Use the exact original asset URLs / inline SVG geometry from **Part H**; never substitute placeholder photos for missing/cropped assets.");
+    out.push("3. Recreate sticky tracks (`height > 100vh` outer track + `position: sticky; top: <navH>px` inner stage) and horizontal scroll rails (`translate3d(-X%, 0, 0)` driven by scroll progress) exactly as documented in **Part D** & **Part E**.");
+    out.push("4. Preserve layered absolute backgrounds, masks (`mask-image`), `mix-blend-mode`, `backdrop-filter`, and off-viewport staged cards (`Part D`) rather than flattening them into static grids.");
+    out.push("5. Implement every interactive state, hover transition, anchor jump, and tab/step selector mutation listed in **Part F**.");
+    out.push("6. Apply all `@media` breakpoint overrides from **Part G** and verify mobile overflow, stacked grids, and hidden nav items.");
+
+    out.push("", "## Part J — Verification Checklist");
+    if (a) {
+      out.push(`- [ ] Header height (\`${a.sections[0] ? a.sections[0].docBounds.height : 64}px\`), sticky behavior, logo, and all nav links match **Part D.1**.`);
+      out.push(`- [ ] Total page height (~${pageH}px at ${vp.width}×${vp.height}px) and all ${a.sections.length} section vertical positions match **Part C**.`);
+      out.push(`- [ ] All ${a.assets.length} assets from **Part H** load with matching \`object-fit\`, \`mask-image\`, \`mix-blend-mode\`, and cropping.`);
+      out.push(`- [ ] All ${a.animations.length} observed scroll/SVG/canvas animations in **Part E** trigger and reverse across their exact scroll progress windows.`);
+      out.push(`- [ ] All ${a.interactions.length} interactive controls in **Part F** reproduce their hover styles and probed click outcomes.`);
+      out.push(`- [ ] Responsive breakpoints in **Part G** verified at <900px / mobile viewport (since live mobile rendering was not captured in desktop pass).`);
+    } else {
+      out.push("- [ ] Verify section order, typography, asset URLs, and interactive states against the original site.");
+    }
     return out.join("\n");
   }
   async function copyAiSpec() {

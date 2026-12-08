@@ -519,10 +519,60 @@ assert.deepEqual(wc.parseBorders({ borders: { top: { width: 2, style: 'dashed', 
 assert.equal(wc.parseBorders({ outline: { width: 2, style: 'solid', color: '#0d99ff' } }).strokeAlign, 'OUTSIDE')
 
 const aiSpec = wc.generateAgentDesignSpec(v2Payload)
-assert.match(aiSpec, /# Website Design Specification — V2 Deep Capture/)
-assert.match(aiSpec, /## 2\. Extracted Design Tokens/)
-assert.match(aiSpec, /## 3\. Structural Layout Blueprint/)
+assert.match(aiSpec, /# Website Design & Behavioral Specification — V2 Deep Capture/)
+assert.match(aiSpec, /## Part A — Website Overview/)
+assert.match(aiSpec, /## Part B — Global Design System/)
+assert.match(aiSpec, /## Part C — Complete Page Structure/)
+assert.match(aiSpec, /## Part D — Detailed Section Specifications/)
+assert.match(aiSpec, /## Part E — Animation Timeline/)
+assert.match(aiSpec, /## Part F — Interaction Inventory/)
+assert.match(aiSpec, /## Part G — Responsive Specification/)
+assert.match(aiSpec, /## Part H — Asset Registry/)
+assert.match(aiSpec, /## Part I — Reconstruction Instructions/)
+assert.match(aiSpec, /## Part J — Verification Checklist/)
 assert.equal(aiSpec.includes('data:image/'), false, 'AI Design Spec must omit raw base64 URIs to keep context compact')
+
+const analyzedSpec = wc.generateAgentDesignSpec({
+  ...v2Payload,
+  analysis: {
+    scannerVersion: '1.0.0',
+    capturedAt: '2026-12-08T00:00:00.000Z',
+    viewport: { width: 1440, height: 900, devicePixelRatio: 2 },
+    documentSize: { width: 1440, height: 800 },
+    frameworks: ['HTML5 Canvas'],
+    fonts: [{ family: 'Inter', weight: '700', style: 'normal', status: 'loaded' }],
+    cssVariables: { '--bg': '#ffffff' },
+    keyframes: [{ name: 'fade', summary: '0%: opacity: 0 | 100%: opacity: 1' }],
+    breakpoints: [{ condition: '(max-width: 900px)', ruleCount: 2, changes: [{ selector: '.grid', properties: { 'grid-template-columns': '1fr' } }] }],
+    coverage: { totalStylesheets: 1, accessibleStylesheets: 1, blockedStylesheets: [], scrollCheckpointsSampled: 12, probedInteractions: 1, visualScreenshotsAvailable: false, limitations: ['No PNG screenshots in userscript'] },
+    sections: [{
+      sectionId: 'sec-01-hero', order: 1, tag: 'section', title: 'Hero', semanticRole: 'hero',
+      docBounds: { x: 0, y: 0, width: 1440, height: 800 }, marginTopPx: 0, marginBottomPx: 0, zIndex: '1', overflow: 'visible / visible',
+      background: { color: '#ffffff', layers: [] }, sticky: null, internalContainer: null, horizontalTrack: null,
+      compositionNotes: ['Centered hero composition'], layeringNotes: [], typographyRoles: [],
+      elementTree: ['- section: { rel:(0,0), size:1440x800 }'], assetIds: ['ASSET-01'], animationIds: ['ANIM-01'], interactionIds: ['INT-01'],
+      confidenceNotes: ['[Observed]'],
+    }],
+    animations: [{
+      id: 'ANIM-01', target: 'img.hero', sectionId: 'sec-01-hero', kind: 'scroll-scrubbed', trigger: 'scroll',
+      initialState: 'scale(1)', peakState: 'scale(1.05)', finalState: 'scale(1.05)', duration: 'Scroll-coupled', delay: '0s', easing: 'linear',
+      scrollWindow: '0%–100%', reversible: 'Yes', confidence: 'Observed',
+    }],
+    interactions: [{
+      id: 'INT-01', sectionId: 'sec-01-hero', tag: 'button', label: '01',
+      docBounds: { x: 10, y: 10, width: 40, height: 32 }, defaultStyle: 'bg: #000', probedOutcome: 'Scrolls to step 1', probeStatus: 'Observed (probed)',
+    }],
+    assets: [{
+      assetId: 'ASSET-01', kind: 'img', url: 'https://cdn.example.com/embedded.png', sectionId: 'sec-01-hero', elementLabel: 'img.hero',
+      role: 'background-visual', intrinsicSize: '691×919px', renderedSize: '717×953px', docBounds: { x: 0, y: 0, width: 717, height: 953 },
+      parentRelBounds: { x: 0, y: 0, width: 717, height: 953 }, croppedByParent: true, loadingStatus: 'loaded', confidence: 'Observed',
+    }],
+  },
+})
+assert.match(analyzedSpec, /CROPPED_BY_PARENT/)
+assert.match(analyzedSpec, /Scrolls to step 1/)
+assert.match(analyzedSpec, /\(max-width: 900px\)/)
+assert.match(analyzedSpec, /ANIM-01/)
 
 // 7. GitHub Lazy Category-Wise Registry & Persistent Cache tests
 assert.equal(wc.sanitizeRepoSlug('https://github.com/aaryan/Component-shelf.git'), 'aaryan/Component-shelf')
@@ -579,11 +629,13 @@ await reg.fetchAllInCategory('data', (key, items) => persistedWrites.push({ key,
 assert.equal(reg.hasRemainingBatches('data'), false, 'All data category chunks should now be cached')
 assert.equal(reg.hasRemainingBatches('actions'), true, 'Other categories remain lazily uncached until requested')
 
-// 8. Validate Studio Light v1.0.0 Tampermonkey script syntax, branding & accuracy features
+// 8. Validate Studio Light v1.1.0 Tampermonkey script syntax, branding & accuracy features
 const userscript = fs.readFileSync(path.join(rootDir, 'scripts/component-shelf-capture.user.js'), 'utf8')
 new Function(userscript)
-assert.match(userscript, /@version\s+1\.0\.0/)
-assert.match(userscript, /const SCANNER = "1\.0\.0"/)
+assert.match(userscript, /@version\s+1\.1\.0/)
+assert.match(userscript, /@author\s+Aaryan Banskota/)
+assert.match(userscript, /\/\*\s*global GM_setClipboard,\s*GM_xmlhttpRequest,\s*unsafeWindow\s*\*\//)
+assert.match(userscript, /const SCANNER = "1\.1\.0"/)
 assert.match(userscript, /@run-at\s+document-start/)
 assert.match(userscript, /function boot\(\)/)
 assert.match(userscript, /id="autoscroll"/)
@@ -605,6 +657,13 @@ assert.match(userscript, /unblurredEls/)
 assert.match(userscript, /@downloadURL\s+https:\/\/raw\.githubusercontent\.com\/Aaryanbanskota\/Component-shelf-\/main\/scripts\/component-shelf-capture\.user\.js/)
 assert.match(userscript, /@updateURL\s+https:\/\/raw\.githubusercontent\.com\/Aaryanbanskota\/Component-shelf-\/main\/scripts\/component-shelf-capture\.user\.js/)
 assert.match(userscript, /CS_USERSCRIPT_PING/)
+assert.match(userscript, /function inspectStyleSheets/)
+assert.match(userscript, /function discoverSections/)
+assert.match(userscript, /function createScrollProbe/)
+assert.match(userscript, /function probeInteractions/)
+assert.match(userscript, /function buildSiteAnalysis/)
+assert.match(userscript, /Part A — Website Overview/)
+assert.match(userscript, /Part J — Verification Checklist/)
 
 // 9. Validate GitHub Pages setup site + plugin UI onboarding links
 const setupHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8')
@@ -625,4 +684,4 @@ assert.match(templateHtml, /id="capture-guide-card"/)
 assert.match(templateHtml, /id="capture-setup-link"/)
 assert.ok(fs.existsSync(path.join(rootDir, '.nojekyll')), '.nojekyll must exist for GitHub Pages')
 
-console.log('All Website Capture + GitHub Lazy Registry + Userscript v1.0.0 + Setup Site tests passed!')
+console.log('All Website Capture + GitHub Lazy Registry + Userscript v1.1.0 + Setup Site tests passed!')
