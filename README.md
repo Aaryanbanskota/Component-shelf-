@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://aaryanbanskota.github.io/Component-shelf-/">Setup Site</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v1.1.0)</a>
+  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v2.0.0)</a>
   &nbsp;&middot;&nbsp;
   <a href="./assets/demo-of-site.mp4">Demo Video (MP4)</a>
   &nbsp;&middot;&nbsp;
@@ -20,7 +20,7 @@
 
 ---
 
-**Component shelf** is a Figma plugin and companion browser capture toolkit for dropping production UI components directly onto your canvas, importing Framer `.make` archives, and converting live websites into editable Figma frames or AI coding specs.
+**Component shelf** is a Figma plugin and companion browser capture toolkit for dropping production UI components directly onto your canvas, importing Framer `.make` archives, and converting live websites into editable Figma frames, AI coding specs, or full HTML/CSS/JS code exports.
 
 ## Demo
 
@@ -51,7 +51,9 @@
 - **Companion Setup Site (`index.html`, `site/`)**
   GitHub Pages onboarding site featuring scroll-choreographed sections, horizontal step tracks, automatic browser detection (`Chrome`, `Microsoft Edge`, `Firefox`, `Brave`, `Opera`, `Vivaldi`, `Safari`), one-click `.user.js` install, live scanner detection, and an in-page capture test card.
 - **Local Figma Preview Workbench (`preview/`)**
-  Node-based local runtime (`http://127.0.0.1:4173`) that simulates the Figma plugin canvas and inspector UI so builders, captures, and UI updates can be tested directly in a browser.
+  Node-based local runtime (`http://127.0.0.1:4173`) that simulates the Figma plugin canvas and inspector UI so builders, captures, and UI updates can be tested directly in a browser (also serves `/setup` for testing the userscript installer locally).
+- **Playwright Fidelity Verification Harness (`harness/`)**
+  Standalone multi-viewport Chromium verifier ([`harness/verify-fidelity.mjs`](./harness/verify-fidelity.mjs)) that runs the v2.0.0 userscript exporter against a 10-site test matrix, measures SSIM/pixel diffs/DOM box drift/scroll & hover parity/console errors, and produces [`harness/fidelity-matrix-report.md`](./harness/fidelity-matrix-report.md) & [`harness/before-after-fidelity-report.md`](./harness/before-after-fidelity-report.md).
 
 ## Component Registry Breakdown
 
