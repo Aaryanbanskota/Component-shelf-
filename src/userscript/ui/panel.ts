@@ -706,10 +706,11 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
   $('dl-zip-btn').addEventListener('click', async () => {
     if (!packagedResult) return
     const assetMode = $<HTMLSelectElement>('asset-mode').value as AssetMode
-    const blob =
-      assetMode === 'assets-only'
-        ? await buildAssetsOnlyZipBlob(packagedResult.assets, logger)
-        : packagedResult.zipBlob
+    let blob = packagedResult.zipBlob
+    if (assetMode === 'assets-only') {
+      blob = await buildAssetsOnlyZipBlob(packagedResult.assets, logger, progress, checkCancel)
+      progress(100, 'Code export ready', `Selected assets ZIP ready (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`)
+    }
     if (blob) {
       triggerFileDownload(blob, `${location.hostname}-${assetMode === 'assets-only' ? 'assets' : 'export'}-${Date.now()}.zip`)
     }

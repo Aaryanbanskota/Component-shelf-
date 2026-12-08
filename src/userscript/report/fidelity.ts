@@ -44,10 +44,10 @@ export async function runFidelitySelfCheck(opts: {
     const blob = new Blob([previewHtml], { type: 'text/html' })
     const blobUrl = URL.createObjectURL(blob)
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 900)
+      const timer = setTimeout(resolve, 500)
       iframe.onload = () => {
         clearTimeout(timer)
-        setTimeout(resolve, 150)
+        setTimeout(resolve, 100)
       }
       iframe.onerror = () => {
         cloneConsoleErrors++
@@ -55,7 +55,7 @@ export async function runFidelitySelfCheck(opts: {
         resolve()
       }
       iframe.src = blobUrl
-      document.body.appendChild(iframe)
+      ;(document.body || document.documentElement).appendChild(iframe)
     })
     iframe.remove()
     URL.revokeObjectURL(blobUrl)

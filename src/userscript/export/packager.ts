@@ -57,15 +57,35 @@ function crc32(bytes: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0
 }
 
-/** Zero-dependency PKZIP (method 0 STORE) builder used when CDN JSZip is unavailable/blocked. */
-function buildStoredZipBlob(files: Array<{ path: string; data: string | Uint8Array }>): Blob {
+const BINARY_EXT_RE = /\.(?:png|jpe?g|webp|avif|gif|ico|bmp|woff2?|ttf|otf|eot|mp4|webm|mov|ogg|mp3|zip|gz|pdf)$/i
+
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function yieldUi(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0))
+}
+
+/** Zero-dependency chunked PKZIP (method 0 STORE) builder that yields for live UI updates. */
+async function buildStoredZipBlobAsync(
+  files: Array<{ path: string; data: string | Uint8Array }>,
+  onFileProgress?: (done: number, total: number, currentPath: string) => void,
+  checkCancel?: () => void
+): Promise<Blob> {
   const enc = new TextEncoder()
   const localParts: Uint8Array[] = []
   const centralParts: Uint8Array[] = []
   let offset = 0
+  const total = Math.max(1, files.length)
 
-  for (const f of files) {
-    const nameBytes = enc.encode(f.path.replace(/^\/+/, ''))
+  for (let idx = 0; idx < files.length; idx++) {
+    checkCancel?.()
+    const f = files[idx]
+    const cleanPath = f.path.replace(/^\/+/, '')
+    const nameBytes = enc.encode(cleanPath)
     const dataBytes = typeof f.data === 'string' ? enc.encode(f.data) : f.data
     const crc = crc32(dataBytes)
 
@@ -73,8 +93,8 @@ function buildStoredZipBlob(files: Array<{ path: string; data: string | Uint8Arr
     const lv = new DataView(lh.buffer)
     lv.setUint32(0, 0x04034b50, true)
     lv.setUint16(4, 20, true)
-    lv.setUint16(6, 0x0800, true) // UTF-8 filename flag
-    lv.setUint16(8, 0, true) // STORE
+    lv.setUint16(6, 0x0800, true)
+    lv.setUint16(8, 0, true)
     lv.setUint32(14, crc, true)
     lv.setUint32(18, dataBytes.length, true)
     lv.setUint32(22, dataBytes.length, true)
@@ -98,6 +118,10 @@ function buildStoredZipBlob(files: Array<{ path: string; data: string | Uint8Arr
     centralParts.push(ch)
 
     offset += lh.length + dataBytes.length
+    onFileProgress?.(idx + 1, total, cleanPath)
+    if (idx % 4 === 3 || idx === files.length - 1) {
+      await yieldUi()
+    }
   }
 
   let centralSize = 0
@@ -115,29 +139,128 @@ function buildStoredZipBlob(files: Array<{ path: string; data: string | Uint8Arr
 
 export async function createZipBlobFromEntries(
   files: Array<{ path: string; data: string | Uint8Array }>,
-  onProgress?: (pct: number) => void,
-  log?: LogCollector
+  progress?: ProgressReporter,
+  log?: LogCollector,
+  checkCancel?: () => void
 ): Promise<Blob> {
+  const total = Math.max(1, files.length)
+  const reportZip = (pct: number, detail: string) => {
+    progress?.(Math.min(99, Math.max(90, pct)), 'Bundling ZIP', detail)
+  }
+
+  // Always show file-by-file progress cleanly and yield so UI repaints
   const Ctor = getJSZipCtor()
+  let totalRawBytes = 0
+  for (const f of files) {
+    totalRawBytes += typeof f.data === 'string' ? f.data.length : f.data.byteLength
+  }
+
   if (Ctor) {
     try {
-      const zip = new Ctor()
-      for (const f of files) zip.file(f.path, f.data)
-      return await zip.generateAsync(
-        { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 6 } },
-        (meta) => onProgress?.(meta.percent)
-      )
+      const zip = new Ctor() as unknown as {
+        file(path: string, data: string | Uint8Array, opts?: { compression?: 'STORE' | 'DEFLATE'; compressionOptions?: { level: number } }): void
+        generateAsync(
+          opts: { type: 'blob'; compression: 'DEFLATE' | 'STORE'; compressionOptions?: { level: number } },
+          onUpdate?: (meta: { percent: number; currentFile?: string | null }) => void
+        ): Promise<Blob>
+      }
+
+      for (let i = 0; i < files.length; i++) {
+        checkCancel?.()
+        const f = files[i]
+        const useStore = BINARY_EXT_RE.test(f.path) || (typeof f.data !== 'string' && f.data.byteLength > 1.5 * 1024 * 1024)
+        zip.file(
+          f.path,
+          f.data,
+          useStore ? { compression: 'STORE' } : { compression: 'DEFLATE', compressionOptions: { level: 1 } }
+        )
+        const left = files.length - (i + 1)
+        const shortName = f.path.split('/').pop() || f.path
+        const stagePct = 90 + ((i + 1) / total) * 2
+        reportZip(
+          stagePct,
+          left > 0
+            ? `Processing ${shortName} (${i + 1}/${files.length}) · ${left} left…`
+            : `Compressing ${files.length} file(s) (${formatSize(totalRawBytes)})…`
+        )
+        if (i % 6 === 5) await yieldUi()
+      }
+
+      // Race JSZip generation against a hard timeout + animated heartbeat so it can NEVER freeze at 90%
+      let timedOut = false
+      let heartbeatTimer: ReturnType<typeof setInterval> | null = null
+      let fakeTick = 0
+      const startMs = Date.now()
+      heartbeatTimer = setInterval(() => {
+        fakeTick++
+        const elapsed = ((Date.now() - startMs) / 1000).toFixed(1)
+        const pulsePct = Math.min(97, 92 + fakeTick * 0.5)
+        reportZip(pulsePct, `Compressing ZIP archive (${elapsed}s) · Almost there…`)
+      }, 400)
+
+      try {
+        const timeoutMs = totalRawBytes > 12 * 1024 * 1024 ? 6500 : 4000
+        const genPromise = zip.generateAsync(
+          { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 1 } },
+          (meta) => {
+            if (timedOut) return
+            const p = Math.max(0, Math.min(100, Number(meta.percent || 0)))
+            const cur = meta.currentFile ? meta.currentFile.split('/').pop() : ''
+            const remainingFiles = Math.max(0, Math.round(((100 - p) / 100) * files.length))
+            const overallPct = 92 + (p / 100) * 7
+            const msg =
+              p >= 75
+                ? `Almost there! Finalizing ZIP (${Math.round(p)}%${remainingFiles ? ` · ${remainingFiles} left` : ''})…`
+                : `Packing ${cur || 'archive'} (${Math.round(p)}% · ${remainingFiles} left)…`
+            reportZip(overallPct, msg)
+          }
+        )
+
+        const blob = await Promise.race<Blob>([
+          genPromise,
+          new Promise<Blob>((_res, rej) =>
+            setTimeout(() => {
+              timedOut = true
+              rej(new Error('JSZip generation timed out; switching to fast STORE ZIP'))
+            }, timeoutMs)
+          ),
+        ])
+        return blob
+      } finally {
+        if (heartbeatTimer) clearInterval(heartbeatTimer)
+      }
     } catch (e) {
-      log?.warn(`JSZip compression failed, using STORE fallback: ${e instanceof Error ? e.message : String(e)}`)
+      checkCancel?.()
+      log?.warn(`Fast ZIP fallback engaged: ${e instanceof Error ? e.message : String(e)}`)
     }
   } else {
-    log?.warn('JSZip @require unavailable; using built-in uncompressed ZIP fallback.')
+    log?.warn('JSZip @require unavailable; using built-in fast ZIP builder.')
   }
-  onProgress?.(100)
-  return buildStoredZipBlob(files)
+
+  reportZip(94, `Fast-packing ${files.length} file(s)…`)
+  return buildStoredZipBlobAsync(
+    files,
+    (done, tot, currentPath) => {
+      const left = tot - done
+      const shortName = currentPath.split('/').pop() || currentPath
+      const overallPct = 94 + (done / tot) * 5
+      reportZip(
+        overallPct,
+        left <= Math.max(1, Math.floor(tot * 0.25))
+          ? `Almost there! Packing ${shortName} (${left} left)…`
+          : `Processing ${shortName} (${done}/${tot} · ${left} left)…`
+      )
+    },
+    checkCancel
+  )
 }
 
-export async function buildAssetsOnlyZipBlob(assets: AssetEntry[], log?: LogCollector): Promise<Blob> {
+export async function buildAssetsOnlyZipBlob(
+  assets: AssetEntry[],
+  log?: LogCollector,
+  progress?: ProgressReporter,
+  checkCancel?: () => void
+): Promise<Blob> {
   const files: Array<{ path: string; data: string | Uint8Array }> = []
   for (const a of assets) {
     if (!a.selected) continue
@@ -153,7 +276,7 @@ export async function buildAssetsOnlyZipBlob(assets: AssetEntry[], log?: LogColl
       }
     }
   }
-  return createZipBlobFromEntries(files, undefined, log)
+  return createZipBlobFromEntries(files, progress, log, checkCancel)
 }
 
 export interface PackagedExportResult {
@@ -276,12 +399,8 @@ export async function packageSiteZip(opts: {
     }
   }
 
-  progress(90, 'Bundling ZIP', 'Compressing files into ZIP…')
-  const zipBlob = await createZipBlobFromEntries(
-    zipEntries,
-    (pct) => progress(90 + Math.round(pct * 0.09), 'Bundling ZIP', `${Math.round(pct)}% compressed`),
-    log
-  )
+  progress(90, 'Bundling ZIP', `Preparing ${zipEntries.length} file(s) for ZIP…`)
+  const zipBlob = await createZipBlobFromEntries(zipEntries, progress, log, checkCancel)
   const zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2))
   let sizeWarning: string | null = null
   if (zipSizeMb > 25) {

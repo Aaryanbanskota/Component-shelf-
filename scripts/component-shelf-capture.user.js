@@ -2561,13 +2561,25 @@ ${clonedRoot.outerHTML}`,
     for (let i = 0; i < bytes.length; i++) c = CRC32_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
     return (c ^ 4294967295) >>> 0;
   }
-  function buildStoredZipBlob(files) {
+  function formatSize(bytes) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  function yieldUi() {
+    return new Promise((r) => setTimeout(r, 0));
+  }
+  async function buildStoredZipBlobAsync(files, onFileProgress, checkCancel) {
     const enc = new TextEncoder();
     const localParts = [];
     const centralParts = [];
     let offset = 0;
-    for (const f of files) {
-      const nameBytes = enc.encode(f.path.replace(/^\/+/, ""));
+    const total = Math.max(1, files.length);
+    for (let idx = 0; idx < files.length; idx++) {
+      checkCancel?.();
+      const f = files[idx];
+      const cleanPath = f.path.replace(/^\/+/, "");
+      const nameBytes = enc.encode(cleanPath);
       const dataBytes = typeof f.data === "string" ? enc.encode(f.data) : f.data;
       const crc = crc32(dataBytes);
       const lh = new Uint8Array(30 + nameBytes.length);
@@ -2597,6 +2609,10 @@ ${clonedRoot.outerHTML}`,
       ch.set(nameBytes, 46);
       centralParts.push(ch);
       offset += lh.length + dataBytes.length;
+      onFileProgress?.(idx + 1, total, cleanPath);
+      if (idx % 4 === 3 || idx === files.length - 1) {
+        await yieldUi();
+      }
     }
     let centralSize = 0;
     for (const c of centralParts) centralSize += c.length;
@@ -2609,26 +2625,97 @@ ${clonedRoot.outerHTML}`,
     ev.setUint32(16, offset, true);
     return new Blob([...localParts, ...centralParts, eocd], { type: "application/zip" });
   }
-  async function createZipBlobFromEntries(files, onProgress, log) {
+  async function createZipBlobFromEntries(files, progress, log, checkCancel) {
+    const total = Math.max(1, files.length);
+    const reportZip = (pct, detail) => {
+      progress?.(Math.min(99, Math.max(90, pct)), "Bundling ZIP", detail);
+    };
     const Ctor = getJSZipCtor();
+    let totalRawBytes = 0;
+    for (const f of files) {
+      totalRawBytes += typeof f.data === "string" ? f.data.length : f.data.byteLength;
+    }
     if (Ctor) {
       try {
         const zip = new Ctor();
-        for (const f of files) zip.file(f.path, f.data);
-        return await zip.generateAsync(
-          { type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } },
-          (meta) => onProgress?.(meta.percent)
-        );
+        for (let i = 0; i < files.length; i++) {
+          checkCancel?.();
+          const f = files[i];
+          const useStore = BINARY_EXT_RE.test(f.path) || typeof f.data !== "string" && f.data.byteLength > 1.5 * 1024 * 1024;
+          zip.file(
+            f.path,
+            f.data,
+            useStore ? { compression: "STORE" } : { compression: "DEFLATE", compressionOptions: { level: 1 } }
+          );
+          const left = files.length - (i + 1);
+          const shortName = f.path.split("/").pop() || f.path;
+          const stagePct = 90 + (i + 1) / total * 2;
+          reportZip(
+            stagePct,
+            left > 0 ? `Processing ${shortName} (${i + 1}/${files.length}) · ${left} left…` : `Compressing ${files.length} file(s) (${formatSize(totalRawBytes)})…`
+          );
+          if (i % 6 === 5) await yieldUi();
+        }
+        let timedOut = false;
+        let heartbeatTimer = null;
+        let fakeTick = 0;
+        const startMs = Date.now();
+        heartbeatTimer = setInterval(() => {
+          fakeTick++;
+          const elapsed = ((Date.now() - startMs) / 1e3).toFixed(1);
+          const pulsePct = Math.min(97, 92 + fakeTick * 0.5);
+          reportZip(pulsePct, `Compressing ZIP archive (${elapsed}s) · Almost there…`);
+        }, 400);
+        try {
+          const timeoutMs = totalRawBytes > 12 * 1024 * 1024 ? 6500 : 4e3;
+          const genPromise = zip.generateAsync(
+            { type: "blob", compression: "DEFLATE", compressionOptions: { level: 1 } },
+            (meta) => {
+              if (timedOut) return;
+              const p = Math.max(0, Math.min(100, Number(meta.percent || 0)));
+              const cur = meta.currentFile ? meta.currentFile.split("/").pop() : "";
+              const remainingFiles = Math.max(0, Math.round((100 - p) / 100 * files.length));
+              const overallPct = 92 + p / 100 * 7;
+              const msg = p >= 75 ? `Almost there! Finalizing ZIP (${Math.round(p)}%${remainingFiles ? ` · ${remainingFiles} left` : ""})…` : `Packing ${cur || "archive"} (${Math.round(p)}% · ${remainingFiles} left)…`;
+              reportZip(overallPct, msg);
+            }
+          );
+          const blob = await Promise.race([
+            genPromise,
+            new Promise(
+              (_res, rej) => setTimeout(() => {
+                timedOut = true;
+                rej(new Error("JSZip generation timed out; switching to fast STORE ZIP"));
+              }, timeoutMs)
+            )
+          ]);
+          return blob;
+        } finally {
+          if (heartbeatTimer) clearInterval(heartbeatTimer);
+        }
       } catch (e) {
-        log?.warn(`JSZip compression failed, using STORE fallback: ${e instanceof Error ? e.message : String(e)}`);
+        checkCancel?.();
+        log?.warn(`Fast ZIP fallback engaged: ${e instanceof Error ? e.message : String(e)}`);
       }
     } else {
-      log?.warn("JSZip @require unavailable; using built-in uncompressed ZIP fallback.");
+      log?.warn("JSZip @require unavailable; using built-in fast ZIP builder.");
     }
-    onProgress?.(100);
-    return buildStoredZipBlob(files);
+    reportZip(94, `Fast-packing ${files.length} file(s)…`);
+    return buildStoredZipBlobAsync(
+      files,
+      (done, tot, currentPath) => {
+        const left = tot - done;
+        const shortName = currentPath.split("/").pop() || currentPath;
+        const overallPct = 94 + done / tot * 5;
+        reportZip(
+          overallPct,
+          left <= Math.max(1, Math.floor(tot * 0.25)) ? `Almost there! Packing ${shortName} (${left} left)…` : `Processing ${shortName} (${done}/${tot} · ${left} left)…`
+        );
+      },
+      checkCancel
+    );
   }
-  async function buildAssetsOnlyZipBlob(assets, log) {
+  async function buildAssetsOnlyZipBlob(assets, log, progress, checkCancel) {
     const files = [];
     for (const a of assets) {
       if (!a.selected) continue;
@@ -2644,7 +2731,7 @@ ${clonedRoot.outerHTML}`,
         }
       }
     }
-    return createZipBlobFromEntries(files, void 0, log);
+    return createZipBlobFromEntries(files, progress, log, checkCancel);
   }
   async function crawlSameOriginPages(maxDepth, assets, checkCancel, log) {
     if (maxDepth <= 0) return [];
@@ -2722,12 +2809,8 @@ ${clonedRoot.outerHTML}`,
         }
       }
     }
-    progress(90, "Bundling ZIP", "Compressing files into ZIP…");
-    const zipBlob = await createZipBlobFromEntries(
-      zipEntries,
-      (pct) => progress(90 + Math.round(pct * 0.09), "Bundling ZIP", `${Math.round(pct)}% compressed`),
-      log
-    );
+    progress(90, "Bundling ZIP", `Preparing ${zipEntries.length} file(s) for ZIP…`);
+    const zipBlob = await createZipBlobFromEntries(zipEntries, progress, log, checkCancel);
     const zipSizeMb = Number((zipBlob.size / (1024 * 1024)).toFixed(2));
     let sizeWarning = null;
     if (zipSizeMb > 25) {
@@ -2748,7 +2831,7 @@ ${clonedRoot.outerHTML}`,
       sizeWarning
     };
   }
-  var CRC32_TABLE;
+  var CRC32_TABLE, BINARY_EXT_RE;
   var init_packager = __esm({
     "src/userscript/export/packager.ts"() {
       "use strict";
@@ -2762,6 +2845,7 @@ ${clonedRoot.outerHTML}`,
         }
         return t;
       })();
+      BINARY_EXT_RE = /\.(?:png|jpe?g|webp|avif|gif|ico|bmp|woff2?|ttf|otf|eot|mp4|webm|mov|ogg|mp3|zip|gz|pdf)$/i;
     }
   });
 
@@ -3604,10 +3688,10 @@ ${clonedRoot.outerHTML}`,
       const blob = new Blob([previewHtml], { type: "text/html" });
       const blobUrl = URL.createObjectURL(blob);
       await new Promise((resolve) => {
-        const timer = setTimeout(resolve, 900);
+        const timer = setTimeout(resolve, 500);
         iframe.onload = () => {
           clearTimeout(timer);
-          setTimeout(resolve, 150);
+          setTimeout(resolve, 100);
         };
         iframe.onerror = () => {
           cloneConsoleErrors++;
@@ -3615,7 +3699,7 @@ ${clonedRoot.outerHTML}`,
           resolve();
         };
         iframe.src = blobUrl;
-        document.body.appendChild(iframe);
+        (document.body || document.documentElement).appendChild(iframe);
       });
       iframe.remove();
       URL.revokeObjectURL(blobUrl);
@@ -4666,7 +4750,11 @@ ${clonedRoot.outerHTML}`,
     $("dl-zip-btn").addEventListener("click", async () => {
       if (!packagedResult) return;
       const assetMode = $("asset-mode").value;
-      const blob = assetMode === "assets-only" ? await buildAssetsOnlyZipBlob(packagedResult.assets, logger) : packagedResult.zipBlob;
+      let blob = packagedResult.zipBlob;
+      if (assetMode === "assets-only") {
+        blob = await buildAssetsOnlyZipBlob(packagedResult.assets, logger, progress, checkCancel);
+        progress(100, "Code export ready", `Selected assets ZIP ready (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`);
+      }
       if (blob) {
         triggerFileDownload(blob, `${location.hostname}-${assetMode === "assets-only" ? "assets" : "export"}-${Date.now()}.zip`);
       }
