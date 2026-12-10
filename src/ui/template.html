@@ -44,9 +44,8 @@
             <span class="pill" id="env-pill">Figma</span>
           </div>
           <div class="title-row header-actions">
-            <button class="icon-btn" id="registry-btn" type="button" title="GitHub Remote Registry & Lazy Cache" aria-label="GitHub Cache">
-              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
-              <span class="btn-label">Cache</span>
+            <button class="icon-btn" id="registry-btn" type="button" title="Cloud Component Library — Pull categories or manage offline cache" aria-label="Cloud Component Library">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
             </button>
             <button class="icon-btn" id="open-capture-btn" type="button" title="Import Website Capture or .make Archive" aria-label="Import Website">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2a9.5 9.5 0 0 1 2.4 6A9.5 9.5 0 0 1 8 14a9.5 9.5 0 0 1-2.4-6A9.5 9.5 0 0 1 8 2Z"/></svg>
@@ -64,7 +63,7 @@
         <div class="search-row">
           <div class="search-wrap">
             <span class="search-ico" aria-hidden="true">⌕</span>
-            <input id="search-input" type="search" placeholder="Search 1,975 components (ReUI grids, gantt, filters, shadcn, trace…)" />
+            <input id="search-input" type="search" placeholder="Search components (button, table, modal, gantt…)" />
             <button id="clear-search" class="clear-btn" type="button" aria-label="Clear search">✕</button>
           </div>
         </div>
@@ -88,30 +87,66 @@
           <button id="error-close" class="quick-ins" type="button">Dismiss</button>
         </div>
 
+        <!-- Cloud Library / Lazy Cache Drawer -->
         <div id="registry-panel" class="registry-card" style="display:none;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <strong style="font-size:12px;">GitHub Category-Wise Cache</strong>
-            <div style="display:flex;align-items:center;gap:4px;">
-              <span id="registry-source-pill" class="pill sim">Local Shards</span>
-              <button class="chip" id="close-registry" type="button">Close</button>
+          <div class="reg-header">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;">
+              <span class="reg-cloud-badge" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
+              </span>
+              <span style="font-weight:700;font-size:12px;color:var(--fg);">Cloud Component Library</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+              <span id="registry-source-pill" class="pill sim">GitHub CDN</span>
+              <button class="icon-btn" id="close-registry" type="button" title="Close" aria-label="Close Cloud Library" style="height:24px;min-width:24px;padding:0;">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+              </button>
             </div>
           </div>
-          <div id="registry-status-msg" style="font-size:11px;color:var(--muted);">Fetch 30 components at a time per category from GitHub &amp; cache persistently.</div>
-          <div class="registry-form">
-            <label class="ctrl-field" style="flex:2;">
-              <span>GitHub repo (owner/repo)</span>
-              <input id="registry-repo-input" type="text" placeholder="Aaryanbanskota/Component-shelf-" />
-            </label>
-            <label class="ctrl-field" style="flex:1;">
-              <span>Branch</span>
-              <input id="registry-branch-input" type="text" value="main" />
-            </label>
+
+          <div id="registry-status-msg" class="reg-sub" style="white-space:normal;">Ready</div>
+
+          <div class="reg-explainer">
+            To keep the plugin fast, components load in batches of <strong>30</strong>. Pull any category below to make those components searchable &amp; ready offline.
           </div>
+
+          <div class="reg-global-bar">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;margin-bottom:4px;">
+              <span style="font-weight:600;color:var(--fg);">Loaded in plugin</span>
+              <span id="registry-global-count" style="color:var(--muted);font-variant-numeric:tabular-nums;">30 / 1,975</span>
+            </div>
+            <div class="reg-cat-track" style="height:6px;">
+              <div id="registry-global-fill" class="reg-cat-fill" style="width:2%;"></div>
+            </div>
+          </div>
+
           <div id="registry-category-list" class="registry-cat-list"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-            <button class="primary-cta" id="registry-fetch-btn" type="button" style="height:28px;font-size:11px;padding:0 12px;">Save Config &amp; Fetch Selected</button>
-            <button class="chip" id="registry-clear-btn" type="button">Clear Cache</button>
+
+          <div style="display:flex;gap:6px;align-items:center;justify-content:space-between;">
+            <button class="primary-cta" id="registry-pull-next-btn" type="button" style="height:28px;font-size:11px;flex:1;">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 7.5l3 3 3-3"/><path d="M2.5 12v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V12"/></svg>
+              <span>Fetch Next +30</span>
+            </button>
+            <button class="icon-btn" id="registry-clear-btn" type="button" title="Reset local cache" aria-label="Reset cache" style="height:28px;">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2"/></svg>
+              <span>Reset</span>
+            </button>
           </div>
+
+          <details class="reg-adv">
+            <summary>GitHub source settings (Advanced)</summary>
+            <div class="registry-form" style="margin-top:7px;">
+              <label class="ctrl-field" style="flex:2;">
+                <span>GitHub repo</span>
+                <input id="registry-repo-input" type="text" placeholder="Aaryanbanskota/Component-shelf-" />
+              </label>
+              <label class="ctrl-field" style="flex:1;">
+                <span>Branch</span>
+                <input id="registry-branch-input" type="text" value="main" />
+              </label>
+            </div>
+            <button class="chip" id="registry-fetch-btn" type="button" style="margin-top:6px;width:100%;height:26px;">Save &amp; Sync Source</button>
+          </details>
         </div>
 
         <div id="unsupported-panel" style="display:none;margin-bottom:12px;">
@@ -124,15 +159,29 @@
 
         <div id="cards-grid" class="cards-grid"></div>
 
-        <div id="registry-more-bar" class="registry-more-bar" style="display:none;">
-          <span id="registry-more-text" style="font-size:11px;color:var(--muted);">Showing 30 cached of 792</span>
-          <button id="registry-more-btn" class="chip" type="button">Load Next Batch (+30)</button>
+        <!-- Bottom Fetch-More Prompt when scrolling past currently loaded results -->
+        <div id="registry-more-bar" class="registry-more-card" style="display:none;">
+          <div class="reg-more-title">Haven&rsquo;t found the component you&rsquo;re looking for?</div>
+          <div id="registry-more-text" class="reg-more-sub">Showing 30 loaded · 1,945 more available in library</div>
+          <div class="reg-more-actions">
+            <button id="registry-more-btn" class="primary-cta" type="button" style="height:29px;font-size:11px;padding:0 12px;">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 7.5l3 3 3-3"/><path d="M2.5 12v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V12"/></svg>
+              <span id="registry-more-btn-label">Click here to fetch more</span>
+            </button>
+            <button id="more-open-cloud-btn" class="icon-btn" type="button" title="Browse & pull specific categories" style="height:29px;">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
+              <span>Categories</span>
+            </button>
+          </div>
         </div>
 
         <div id="empty-state" class="empty-state" style="display:none;">
-          <div style="font-weight:600;color:var(--fg);margin-bottom:4px;">No matching components</div>
-          <div style="margin-bottom:10px;">Try another keyword or clear your active filters.</div>
-          <button id="reset-filters" class="quick-ins" type="button">Reset filters</button>
+          <div id="empty-title" style="font-weight:600;color:var(--fg);margin-bottom:4px;">Haven&rsquo;t found what you&rsquo;re looking for?</div>
+          <div id="empty-sub" style="margin-bottom:10px;color:var(--muted);">No matches in your loaded batch yet — fetch more components or adjust filters.</div>
+          <div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
+            <button id="empty-fetch-btn" class="primary-cta" type="button" style="height:28px;font-size:11px;padding:0 12px;">Click here to fetch more</button>
+            <button id="reset-filters" class="chip" type="button">Reset filters</button>
+          </div>
         </div>
       </main>
     </div>

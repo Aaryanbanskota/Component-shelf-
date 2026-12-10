@@ -82,15 +82,8 @@ const registry = new GitHubLazyRegistry(CATALOG)
 const LOCAL_CACHE_KEY = 'cs:github-registry-cache-fallback-v2'
 
 function getAllEntries(): ComponentEntry[] {
-  // When actively searching or filtering by source, search across cached + full catalog index seamlessly;
-  // when browsing categories normally, show cached category shards so fetching stays lazy & incremental.
-  const isTargetedLookup = state.query.trim().length > 0 || state.source !== 'all'
   const remoteOrCached = registry.getEntries()
-  const base = isTargetedLookup
-    ? CATALOG
-    : remoteOrCached.length > 0
-      ? remoteOrCached
-      : CATALOG.slice(0, 30)
+  const base = remoteOrCached.length > 0 ? remoteOrCached : CATALOG.slice(0, 30)
   return [...DYNAMIC_ENTRIES, ...base]
 }
 
@@ -123,9 +116,17 @@ const registryBranchInput = document.getElementById('registry-branch-input') as 
 const registryFetchBtn = document.getElementById('registry-fetch-btn') as HTMLButtonElement
 const registryClearBtn = document.getElementById('registry-clear-btn')!
 const registryCategoryList = document.getElementById('registry-category-list')
+const registryGlobalCount = document.getElementById('registry-global-count')
+const registryGlobalFill = document.getElementById('registry-global-fill')
+const registryPullNextBtn = document.getElementById('registry-pull-next-btn') as HTMLButtonElement | null
 const registryMoreBar = document.getElementById('registry-more-bar')!
 const registryMoreText = document.getElementById('registry-more-text')!
 const registryMoreBtn = document.getElementById('registry-more-btn') as HTMLButtonElement
+const registryMoreBtnLabel = document.getElementById('registry-more-btn-label')
+const moreOpenCloudBtn = document.getElementById('more-open-cloud-btn')
+const emptyTitle = document.getElementById('empty-title')
+const emptySub = document.getElementById('empty-sub')
+const emptyFetchBtn = document.getElementById('empty-fetch-btn') as HTMLButtonElement | null
 const mainScroll = document.getElementById('main-scroll')!
 const openCaptureBtn = document.getElementById('open-capture-btn')!
 const importMakeBtn = document.getElementById('import-make-btn')!
@@ -385,6 +386,21 @@ function renderGrid(): void {
   cardsGrid.innerHTML = ''
   if (!matches.length) {
     emptyState.style.display = 'block'
+    const hasMore = registry.hasRemainingBatches(state.category)
+    if (emptyTitle) {
+      emptyTitle.textContent = hasMore ? "Haven't found what you're looking for?" : 'No matching components'
+    }
+    if (emptySub) {
+      emptySub.textContent = hasMore
+        ? `No matches in the ${st.cachedCount} loaded component(s) yet — fetch more from the ${st.totalCount} library.`
+        : 'Try another keyword or clear your active filters.'
+    }
+    if (emptyFetchBtn) {
+      emptyFetchBtn.style.display = hasMore ? 'inline-flex' : 'none'
+      emptyFetchBtn.disabled = st.busy
+      emptyFetchBtn.textContent = st.busy ? 'Fetching…' : 'Click here to fetch more'
+    }
+    if (registryMoreBar) registryMoreBar.style.display = 'none'
     return
   }
   emptyState.style.display = 'none'
@@ -900,35 +916,44 @@ function renderRegistryCategories(busy: boolean): void {
     btns.className = 'reg-cat-btns'
     const remaining = cp.cachedChunks < cp.totalChunks
 
-    const plusBtn = document.createElement('button')
-    plusBtn.type = 'button'
-    plusBtn.className = 'chip'
-    plusBtn.style.padding = '2px 7px'
-    plusBtn.style.fontSize = '10px'
-    plusBtn.disabled = busy || !remaining
-    plusBtn.textContent = remaining ? '+30' : 'Done'
-    plusBtn.addEventListener('click', async () => {
-      await fetchNextRegistryBatch(cp.category)
-    })
-
-    const allBtn = document.createElement('button')
-    allBtn.type = 'button'
-    allBtn.className = 'chip'
-    allBtn.style.padding = '2px 7px'
-    allBtn.style.fontSize = '10px'
-    allBtn.disabled = busy || !remaining
-    allBtn.textContent = 'All'
-    allBtn.title = `Fetch all remaining chunks in ${cp.label}`
-    allBtn.addEventListener('click', async () => {
-      updateRegistryUI()
-      await registry.fetchAllInCategory(cp.category, persistChunkBoth, () => {
-        renderGrid()
+    if (!remaining) {
+      const donePill = document.createElement('span')
+      donePill.className = 'reg-done-pill'
+      donePill.textContent = '✓ Ready'
+      btns.appendChild(donePill)
+    } else {
+      const plusBtn = document.createElement('button')
+      plusBtn.type = 'button'
+      plusBtn.className = 'chip'
+      plusBtn.style.padding = '2px 7px'
+      plusBtn.style.fontSize = '10px'
+      plusBtn.disabled = busy
+      plusBtn.textContent = '+30'
+      plusBtn.title = `Pull next 30 ${cp.label} components`
+      plusBtn.addEventListener('click', async () => {
+        await fetchNextRegistryBatch(cp.category, false)
       })
-      renderGrid()
-    })
+      btns.appendChild(plusBtn)
 
-    btns.appendChild(plusBtn)
-    if (remaining && cp.totalChunks - cp.cachedChunks > 1) btns.appendChild(allBtn)
+      if (cp.totalChunks - cp.cachedChunks > 1) {
+        const allBtn = document.createElement('button')
+        allBtn.type = 'button'
+        allBtn.className = 'chip'
+        allBtn.style.padding = '2px 7px'
+        allBtn.style.fontSize = '10px'
+        allBtn.disabled = busy
+        allBtn.textContent = 'Pull All'
+        allBtn.title = `Pull all ${cp.total} ${cp.label} components`
+        allBtn.addEventListener('click', async () => {
+          updateRegistryUI()
+          await registry.fetchAllInCategory(cp.category, persistChunkBoth, () => {
+            renderGrid()
+          })
+          renderGrid()
+        })
+        btns.appendChild(allBtn)
+      }
+    }
 
     row.appendChild(meta)
     row.appendChild(btns)
@@ -941,29 +966,41 @@ function updateRegistryUI(): void {
   if (registrySourcePill) registrySourcePill.textContent = st.sourceLabel
   if (registryStatusMsg) registryStatusMsg.textContent = st.lastMessage
   if (registryFetchBtn) registryFetchBtn.disabled = st.busy
+  if (registryPullNextBtn) registryPullNextBtn.disabled = st.busy || !registry.hasRemainingBatches('all')
+  if (registryGlobalCount) registryGlobalCount.textContent = `${st.cachedCount.toLocaleString()} / ${st.totalCount.toLocaleString()}`
+  if (registryGlobalFill) {
+    const pct = st.totalCount > 0 ? Math.min(100, Math.round((st.cachedCount / st.totalCount) * 100)) : 0
+    registryGlobalFill.style.width = `${pct}%`
+  }
   renderRegistryCategories(st.busy)
   if (registryMoreBar && registryMoreText && registryMoreBtn) {
     const activeCat = state.category
     const hasMore = registry.hasRemainingBatches(activeCat)
     registryMoreBar.style.display = hasMore ? 'flex' : 'none'
+    const remainingTotal = Math.max(0, st.totalCount - st.cachedCount)
     if (activeCat !== 'all') {
       const cp = registry.getCategoryProgress().find((x) => x.category === activeCat)
       const catLabel = CATEGORIES.find((c) => c.id === activeCat)?.label || activeCat
+      const catRem = cp ? Math.max(0, cp.total - cp.cached) : 0
       registryMoreText.textContent = cp
-        ? `${catLabel}: ${cp.cached}/${cp.total} cached (${cp.cachedChunks}/${cp.totalChunks} batches)`
-        : `Cached ${st.cachedCount} of ${st.totalCount}`
-      registryMoreBtn.textContent = st.busy ? 'Caching…' : `Load +30 in ${catLabel}`
+        ? `Showing ${cp.cached} loaded in ${catLabel} · ${catRem} more available`
+        : `${st.cachedCount} loaded · ${remainingTotal} more available`
+      if (registryMoreBtnLabel) registryMoreBtnLabel.textContent = st.busy ? 'Fetching…' : 'Click here to fetch more'
     } else {
-      registryMoreText.textContent = `Cached ${st.cachedCount} of ${st.totalCount} (${st.cachedChunks}/${st.totalChunks} category batches)`
-      registryMoreBtn.textContent = st.busy ? 'Caching…' : 'Load Next Category Batch (+30)'
+      registryMoreText.textContent = `Showing ${st.cachedCount.toLocaleString()} of ${st.totalCount.toLocaleString()} loaded · ${remainingTotal.toLocaleString()} more available`
+      if (registryMoreBtnLabel) registryMoreBtnLabel.textContent = st.busy ? 'Fetching…' : 'Click here to fetch more'
     }
     registryMoreBtn.disabled = st.busy
   }
 }
 
-async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.category): Promise<void> {
+async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.category, useQuery = true): Promise<void> {
   updateRegistryUI()
-  await registry.fetchNextBatch(persistChunkBoth, category)
+  if (useQuery && state.query.trim()) {
+    await registry.fetchNextForQuery(state.query, persistChunkBoth, category)
+  } else {
+    await registry.fetchNextBatch(persistChunkBoth, category)
+  }
   renderGrid()
 }
 
@@ -978,6 +1015,9 @@ closeRegistryBtn.addEventListener('click', () => {
   registryPanel.style.display = 'none'
   registryBtn.classList.remove('active')
 })
+registryPullNextBtn?.addEventListener('click', () => {
+  void fetchNextRegistryBatch('all', false)
+})
 registryFetchBtn.addEventListener('click', async () => {
   const cfg = registry.updateConfig({
     repo: registryRepoInput.value,
@@ -985,7 +1025,7 @@ registryFetchBtn.addEventListener('click', async () => {
     remoteEnabled: true,
   })
   parent.postMessage({ pluginMessage: { type: 'registry-save-config', config: cfg } }, '*')
-  await fetchNextRegistryBatch(state.category)
+  await fetchNextRegistryBatch(state.category, false)
 })
 registryClearBtn.addEventListener('click', async () => {
   registry.clearCache()
@@ -995,14 +1035,17 @@ registryClearBtn.addEventListener('click', async () => {
   renderGrid()
 })
 registryMoreBtn.addEventListener('click', () => {
-  void fetchNextRegistryBatch(state.category)
+  void fetchNextRegistryBatch(state.category, true)
 })
-mainScroll.addEventListener('scroll', () => {
-  if (registryPanel.style.display !== 'none' || !registry.hasRemainingBatches(state.category)) return
-  const remaining = mainScroll.scrollHeight - (mainScroll.scrollTop + mainScroll.clientHeight)
-  if (remaining < 140) {
-    void fetchNextRegistryBatch(state.category)
-  }
+emptyFetchBtn?.addEventListener('click', () => {
+  void fetchNextRegistryBatch(state.category, true)
+})
+moreOpenCloudBtn?.addEventListener('click', () => {
+  registryPanel.style.display = 'flex'
+  registryBtn.classList.add('active')
+  syncRegistryInputsFromConfig()
+  updateRegistryUI()
+  mainScroll.scrollTo({ top: 0, behavior: 'smooth' })
 })
 
 // Boot directly to Browse Catalog: hydrate local/cached first batch (30 items) cleanly without fetching all 792 at once

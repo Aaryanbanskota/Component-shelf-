@@ -240,6 +240,35 @@ export class GitHubLazyRegistry {
   }
 
   /**
+   * Smartly picks and fetches the next uncached chunk likely to contain matches
+   * for `query` (using catalog/index metadata so a single click surfaces relevant hits),
+   * falling back to `fetchNextBatch` when `query` is empty or no direct hit is uncached.
+   */
+  public async fetchNextForQuery(
+    query: string,
+    persistChunk: (chunkKey: string, items: ComponentEntry[]) => void,
+    category: CategoryId | 'all' = 'all'
+  ): Promise<number> {
+    const q = query.trim().toLowerCase()
+    if (q) {
+      const tokens = q.split(/\s+/).filter(Boolean)
+      const localChunks = this.buildLocalCategoryChunks(category)
+      const matchingLocal = localChunks.find(
+        (c) =>
+          !this.cachedChunks.has(c.key) &&
+          c.items.some((e) => {
+            const hay = `${e.name} ${e.id} ${e.category} ${e.description} ${(e.tags || []).join(' ')}`.toLowerCase()
+            return tokens.every((t) => hay.includes(t))
+          })
+      )
+      if (matchingLocal) {
+        return this.fetchNextBatch(persistChunk, matchingLocal.category)
+      }
+    }
+    return this.fetchNextBatch(persistChunk, category)
+  }
+
+  /**
    * Fetches and caches at most ONE category batch (default 30 components) per call.
    * When `category` is specified, strictly fetches from that category's chunks only.
    */
