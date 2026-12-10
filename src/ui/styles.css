@@ -1161,37 +1161,184 @@ html, body {
 .pv-mini-paycard .chip { width: 14px; height: 10px; border-radius: 2px; background: #d4d4d8; }
 
 /* Website Capture Importer */
+.cap-guide-shell {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--bg-2);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.cap-guide-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+}
+.cap-guide-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cap-guide-btn {
+  flex-shrink: 0;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.cap-guide-btn:hover { border-color: var(--fg); }
+.cap-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+.cap-guide-steps {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.cap-guide-steps strong { color: var(--fg); }
+.cap-guide-steps code {
+  font-size: 10px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--bg-2);
+  color: var(--fg);
+}
+.cap-guide-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.cap-guide-actions a.chip {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+}
+
 .capture-dropzone {
   border: 1.5px dashed var(--border);
   border-radius: 10px;
-  padding: 14px 12px;
+  padding: 16px 12px;
   background: var(--bg-2);
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  gap: 5px;
+  gap: 4px;
+  cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease;
+}
+.capture-dropzone:hover {
+  border-color: var(--muted);
+  background: var(--bg);
 }
 .capture-dropzone.drag-over {
   border-color: #0d99ff;
   background: rgba(13, 153, 255, 0.08);
 }
+.cap-drop-ico {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+.cap-drop-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.cap-drop-title code {
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.cap-drop-sub {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.cap-editor-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.cap-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+}
+.cap-editor-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+}
+.cap-editor-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.cap-editor-tools .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 8px;
+}
 .capture-textarea {
   width: 100%;
-  min-height: 92px;
-  max-height: 180px;
-  padding: 8px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--bg-2);
+  min-height: 98px;
+  max-height: 200px;
+  padding: 8px 10px;
+  border: 0;
+  background: var(--bg);
   color: var(--fg);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
+  line-height: 1.45;
   resize: vertical;
   outline: none;
 }
-.capture-textarea:focus { border-color: var(--fg); background: var(--bg); }
+.capture-textarea:focus { background: var(--bg); }
 .cap-outline-box {
   max-height: 150px;
   overflow-y: auto;
@@ -1252,65 +1399,6 @@ html, body {
   background: #0d99ff;
   transition: width 160ms ease;
 }
-.cap-hero-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg-2);
-}
-.cap-guide-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-.cap-guide-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.cap-guide-title {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--fg);
-}
-.cap-guide-steps {
-  margin: 0;
-  padding-left: 17px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--muted);
-}
-.cap-guide-steps strong {
-  color: var(--fg);
-}
-.cap-guide-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-top: 2px;
-}
-.cap-guide-actions a.chip {
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-}
-.cap-actions-grid {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  justify-content: center;
-  margin-top: 6px;
-}
 .cap-btn-primary {
   background: var(--fg);
   color: var(--bg);
@@ -1322,9 +1410,8 @@ html, body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #0d99ff;
+  padding: 6px 9px;
+  border-bottom: 1px solid rgba(13, 153, 255, 0.35);
   background: rgba(13, 153, 255, 0.08);
   color: var(--fg);
   font-size: 11px;

@@ -140,7 +140,7 @@ export function initWebsiteCaptureUI(opts: {
   const backBtn = document.getElementById('capture-back-btn')!
   const cancelBtn = document.getElementById('capture-cancel-btn')!
   const dropzone = document.getElementById('capture-dropzone')!
-  const fileBtn = document.getElementById('capture-file-btn')!
+  const fileBtn = document.getElementById('capture-file-btn')
   const pasteBtn = document.getElementById('capture-paste-btn')
   const fileInput = document.getElementById('capture-file-input') as HTMLInputElement
   const sampleBtn = document.getElementById('capture-sample-btn')!
@@ -167,7 +167,6 @@ export function initWebsiteCaptureUI(opts: {
   const guideCard = document.getElementById('capture-guide-card')
   const copySetupBtn = document.getElementById('capture-copy-setup-btn')
   const SETUP_URL = 'https://aaryanbanskota.github.io/Component-shelf-/'
-  const GUIDE_STORAGE_KEY = 'cs_capture_guide_hidden'
   const warningsBox = document.getElementById('cap-warnings')!
   const progressWrap = document.getElementById('capture-progress-wrap')!
   const progressBar = document.getElementById('capture-progress-fill')!
@@ -185,19 +184,13 @@ export function initWebsiteCaptureUI(opts: {
   function syncGuideVisibility(hidden: boolean): void {
     if (guideCard) guideCard.style.display = hidden ? 'none' : 'flex'
     if (guideToggleBtn) {
-      guideToggleBtn.textContent = hidden ? 'Setup guide' : 'Hide guide'
+      guideToggleBtn.textContent = hidden ? 'See Guide' : 'Hide Guide'
       guideToggleBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true')
     }
-    try {
-      window.localStorage.setItem(GUIDE_STORAGE_KEY, hidden ? '1' : '0')
-    } catch {}
   }
 
-  let initialGuideHidden = false
-  try {
-    initialGuideHidden = window.localStorage.getItem(GUIDE_STORAGE_KEY) === '1'
-  } catch {}
-  syncGuideVisibility(initialGuideHidden)
+  // Collapsed by default — opens cleanly only when user clicks "See Guide"
+  syncGuideVisibility(true)
 
   guideToggleBtn?.addEventListener('click', () => {
     const isHidden = guideCard?.style.display === 'none'
@@ -269,7 +262,7 @@ export function initWebsiteCaptureUI(opts: {
       currentOutcome = null
       errorsBox.style.display = 'none'
       previewCard.style.display = 'none'
-      statusLbl.textContent = 'Paste or drop capture JSON'
+      statusLbl.textContent = 'Drop or paste JSON'
       syncImportButton()
       return
     }
@@ -384,7 +377,14 @@ export function initWebsiteCaptureUI(opts: {
   backBtn.addEventListener('click', close)
   cancelBtn.addEventListener('click', close)
 
-  fileBtn.addEventListener('click', () => fileInput.click())
+  fileBtn?.addEventListener('click', () => fileInput.click())
+  dropzone.addEventListener('click', () => fileInput.click())
+  dropzone.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      fileInput.click()
+    }
+  })
   fileInput.addEventListener('change', () => {
     const file = fileInput.files?.[0]
     fileInput.value = ''

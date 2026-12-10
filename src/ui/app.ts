@@ -687,6 +687,7 @@ makeFileInput.addEventListener('change', async () => {
     SEARCH_INDEX.set(entry.id, buildSearchText(entry))
     renderFilters()
     renderGrid()
+    websiteCaptureUI.close()
     openComponentDetail(entry.id)
   } catch (err) {
     setError(err instanceof Error ? err.message : 'Failed to parse .make file.')

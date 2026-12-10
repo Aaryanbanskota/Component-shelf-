@@ -48,15 +48,10 @@
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 10.5a3 3 0 0 0-.4-5.95A4.5 4.5 0 0 0 3.3 6a2.8 2.8 0 0 0 .2 5.5h8.8Z"/></svg>
               <span class="btn-label">Cache</span>
             </button>
-            <button class="icon-btn" id="open-capture-btn" type="button" title="Import Website Capture JSON" aria-label="Import Website">
+            <button class="icon-btn" id="open-capture-btn" type="button" title="Import Website Capture or .make Archive" aria-label="Import Website">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2a9.5 9.5 0 0 1 2.4 6A9.5 9.5 0 0 1 8 14a9.5 9.5 0 0 1-2.4-6A9.5 9.5 0 0 1 8 2Z"/></svg>
               <span class="btn-label">Website</span>
             </button>
-            <button class="icon-btn" id="import-make-btn" type="button" title="Import a .make website archive" aria-label="Import .make file">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5 8 2.5l3 3"/><path d="M2.5 11v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
-              <span class="btn-label">.make</span>
-            </button>
-            <input id="make-file-input" type="file" accept=".make,.zip" style="display:none;" />
             <button class="icon-btn" id="browse-theme-btn" type="button" title="Toggle component preview theme" aria-label="Toggle Light/Dark theme">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/></svg>
             </button>
@@ -253,69 +248,96 @@
         <div class="detail-nav-row">
           <button id="capture-back-btn" class="icon-btn back-btn" type="button" title="Back to catalog" aria-label="Back to catalog">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
-            <span class="back-label">All</span>
           </button>
-          <strong class="detail-title">Import Website Capture</strong>
-          <button id="capture-erase-top-btn" class="chip" type="button" title="Erase current capture and paste another">Erase / New</button>
+          <strong class="detail-title">Import Website</strong>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            <button id="import-make-btn" class="icon-btn" type="button" title="Import .make website archive" aria-label="Import .make archive">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5.5 8 2.5l5.5 3v5L8 13.5l-5.5-3v-5Z"/><path d="M8 13.5V8M13.5 5.5 8 8 2.5 5.5"/></svg>
+              <span>.make</span>
+            </button>
+            <input id="make-file-input" type="file" accept=".make,.zip" style="display:none;" />
+            <button id="capture-erase-top-btn" class="icon-btn" type="button" title="Erase current capture and start fresh" aria-label="Erase capture">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
       <div class="detail-scroll">
-        <div class="cap-hero-card">
-          <span class="app-mark" aria-hidden="true" style="width:28px;height:28px;border-radius:7px;">
-            <svg viewBox="0 0 128 128" fill="none" style="width:24px;height:24px;">
-              <path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
-              <rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/>
-              <rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/>
-            </svg>
-          </span>
-          <div style="min-width:0;flex:1;">
-            <div style="font-weight:600;font-size:12px;color:var(--fg);">Website Capture → Editable Figma</div>
-            <div style="font-size:11px;color:var(--muted);">Processed locally · Requires the free Tampermonkey browser scanner.</div>
+        <!-- Compact Website Capture Guide (Collapsed by default) -->
+        <div class="cap-guide-shell">
+          <div class="cap-guide-bar">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+              <span class="app-mark" aria-hidden="true" style="width:20px;height:20px;border-radius:5px;">
+                <svg viewBox="0 0 128 128" fill="none" style="width:16px;height:16px;">
+                  <path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/>
+                  <rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/>
+                </svg>
+              </span>
+              <span class="cap-guide-label">Website Capture Guide</span>
+            </div>
+            <button id="capture-guide-toggle" class="cap-guide-btn" type="button" aria-expanded="false" title="Toggle Website Capture instructions">See Guide</button>
           </div>
-          <button id="capture-guide-toggle" class="chip" type="button" aria-expanded="true" title="Toggle scanner setup instructions">Hide guide</button>
+
+          <div id="capture-guide-card" class="cap-guide-card" style="display:none;">
+            <ol class="cap-guide-steps">
+              <li>Open Setup to add <strong>Tampermonkey</strong> + the <strong>Component shelf</strong> scanner.</li>
+              <li>On any site, click the floating <strong>CS</strong> icon and copy JSON.</li>
+              <li>Paste or drop the <code>.json</code> below and click <strong>Import</strong>.</li>
+            </ol>
+            <div class="cap-guide-actions">
+              <a id="capture-setup-link" class="chip cap-btn-primary" href="https://aaryanbanskota.github.io/Component-shelf-/" target="_blank" rel="noopener noreferrer">Setup Page ↗</a>
+              <a id="capture-raw-script-link" class="chip" href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">.user.js ↗</a>
+              <button id="capture-copy-setup-btn" class="icon-btn" type="button" title="Copy Setup URL" aria-label="Copy Setup URL" style="height:24px;">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"/></svg>
+              </button>
+            </div>
+          </div>
         </div>
 
-        <div id="capture-guide-card" class="cap-guide-card">
-          <div class="cap-guide-head">
-            <span class="cap-guide-title">First time? Install the Website Scanner (30s)</span>
-            <span class="pill sim">1-Click Setup</span>
+        <!-- Clean Dropzone (click anywhere or drop file — zero buttons inside) -->
+        <div id="capture-dropzone" class="capture-dropzone" role="button" tabindex="0" title="Drop .json capture file or click to browse">
+          <div class="cap-drop-ico" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10V2.5M5 5.5 8 2.5l3 3"/><path d="M2.5 11v2a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-2"/></svg>
           </div>
-          <ol class="cap-guide-steps">
-            <li>Open our setup page to add <strong>Tampermonkey</strong> + the <strong>Component shelf</strong> script to your browser.</li>
-            <li>Visit any website, click the floating <strong>CS mascot</strong>, and choose <strong>Scroll &amp; Capture → Copy JSON</strong>.</li>
-            <li>Return here, click <strong>Paste Clipboard</strong> below, then click <strong>Import to Figma</strong>.</li>
-          </ol>
-          <div class="cap-guide-actions">
-            <a id="capture-setup-link" class="chip cap-btn-primary" href="https://aaryanbanskota.github.io/Component-shelf-/" target="_blank" rel="noopener noreferrer">Setup Scanner (1-Click) ↗</a>
-            <a id="capture-raw-script-link" class="chip" href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js" target="_blank" rel="noopener noreferrer">Direct .user.js ↗</a>
-            <button id="capture-copy-setup-btn" class="chip" type="button">Copy Setup URL</button>
-          </div>
-        </div>
-
-        <div id="capture-dropzone" class="capture-dropzone">
-          <div style="font-weight:600;color:var(--fg);">Drop .json capture file or paste from clipboard</div>
-          <div style="font-size:10.5px;color:var(--muted);">Contract: component-shelf-site-capture (v1 &amp; v2 · up to 60,000 nodes)</div>
-          <div class="cap-actions-grid">
-            <button id="capture-paste-btn" class="chip cap-btn-primary" type="button">Paste Clipboard</button>
-            <button id="capture-file-btn" class="chip" type="button">Choose .json File</button>
-            <button id="capture-sample-btn" class="chip" type="button">Load Sample</button>
-            <button id="capture-clear-btn" class="chip" type="button">Clear</button>
-          </div>
+          <div class="cap-drop-title">Drop <code>.json</code> capture here</div>
+          <div class="cap-drop-sub">or click to browse · v1/v2 capture up to 60k nodes</div>
           <input id="capture-file-input" type="file" accept=".json,application/json" style="display:none;" />
         </div>
 
-        <div id="capture-memory-pill" class="cap-memory-banner" style="display:none;">
-          <span id="capture-memory-text">Large capture loaded in memory</span>
-          <button id="capture-memory-clear" class="chip" type="button" style="height:22px;padding:0 8px;font-size:10px;">Clear</button>
-        </div>
-
-        <div class="ctrl-field">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <label for="capture-json-input">Or paste / inspect JSON</label>
-            <button id="capture-validate-btn" class="chip" type="button">Validate JSON</button>
+        <!-- Integrated JSON Paste & Actions Card -->
+        <div class="cap-editor-card">
+          <div class="cap-editor-head">
+            <div class="cap-editor-title">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 3.5C4.5 3.5 4 4 4 5v2c0 .7-.5 1-1 1 .5 0 1 .3 1 1v2c0 1 .5 1.5 1.5 1.5M10.5 3.5c1 0 1.5.5 1.5 1.5v2c0 .7.5 1 1 1-.5 0-1 .3-1 1v2c0 1-.5 1.5-1.5 1.5"/></svg>
+              <span>Paste JSON</span>
+            </div>
+            <div class="cap-editor-tools">
+              <button id="capture-paste-btn" class="chip cap-btn-primary" type="button" title="Paste capture JSON from clipboard">
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2.5h4v2H6z"/><path d="M6 3.5H4a1 1 0 0 0-1 1V13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4.5a1 1 0 0 0-1-1h-2"/></svg>
+                <span>Paste</span>
+              </button>
+              <button id="capture-sample-btn" class="icon-btn" type="button" title="Load sample capture" aria-label="Load sample capture" style="height:24px;">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v2M8 12v2M3.8 3.8l1.4 1.4M10.8 10.8l1.4 1.4M2 8h2M12 8h2M3.8 12.2l1.4-1.4M10.8 5.2l1.4-1.4"/></svg>
+              </button>
+              <button id="capture-validate-btn" class="icon-btn" type="button" title="Validate JSON" aria-label="Validate JSON" style="height:24px;">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-6.5"/></svg>
+              </button>
+              <button id="capture-clear-btn" class="icon-btn" type="button" title="Erase JSON" aria-label="Erase JSON" style="height:24px;">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M5 4.5l.5 8h5l.5-8"/></svg>
+              </button>
+            </div>
           </div>
-          <textarea id="capture-json-input" class="capture-textarea" placeholder='Paste copied JSON here (large captures bypass DOM rendering automatically to prevent hangs)...'></textarea>
+
+          <div id="capture-memory-pill" class="cap-memory-banner" style="display:none;">
+            <span id="capture-memory-text">Large capture loaded in memory</span>
+            <button id="capture-memory-clear" class="icon-btn" type="button" title="Clear memory buffer" aria-label="Clear memory buffer" style="height:20px;min-width:20px;padding:0 4px;">
+              <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+            </button>
+          </div>
+
+          <textarea id="capture-json-input" class="capture-textarea" placeholder='Paste copied capture JSON here…'></textarea>
         </div>
 
         <div id="capture-errors" class="error-banner" style="display:none;flex-direction:column;align-items:flex-start;gap:4px;"></div>
@@ -323,7 +345,7 @@
         <div id="capture-preview-card" class="meta-card" style="display:none;gap:8px;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <strong id="cap-src-title" style="font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Website</strong>
-            <span class="pill sim">Validated ✓</span>
+            <span class="pill sim">Ready ✓</span>
           </div>
           <div id="cap-src-url" style="font-size:11px;color:var(--muted);word-break:break-all;"></div>
           <div id="cap-stats-row" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
@@ -332,11 +354,16 @@
             <span id="cap-dpr-label">Normalize retina scale (÷DPR to 1× CSS px)</span>
           </label>
           <div id="cap-warnings" style="display:none;color:#d97706;font-size:11px;"></div>
-          <div style="font-size:10.5px;font-weight:600;color:var(--muted);">Layer preview outline</div>
+          <div style="font-size:10.5px;font-weight:600;color:var(--muted);">Layer outline</div>
           <div id="cap-outline-list" class="cap-outline-box"></div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:2px;">
-            <button id="capture-copy-spec-btn" class="chip" type="button" title="Copy token-efficient Markdown design spec for any AI coding agent">Copy AI Design Spec (.md)</button>
-            <button id="capture-dl-spec-btn" class="chip" type="button" title="Download Markdown design spec for Cursor / Antigravity / Claude">Download AI Spec</button>
+            <button id="capture-copy-spec-btn" class="chip" type="button" title="Copy Markdown design spec for any AI coding agent" style="display:inline-flex;align-items:center;gap:5px;">
+              <svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="5" width="8" height="8" rx="1.5"/><path d="M3 11V3.5A1.5 1.5 0 0 1 4.5 2H11"/></svg>
+              <span>AI Spec (.md)</span>
+            </button>
+            <button id="capture-dl-spec-btn" class="icon-btn" type="button" title="Download AI Spec (.md)" aria-label="Download AI Spec" style="height:26px;">
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v8M5 7.5l3 3 3-3"/><path d="M2.5 12v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V12"/></svg>
+            </button>
           </div>
         </div>
 
@@ -351,10 +378,14 @@
       </div>
 
       <footer class="app-footer">
-        <span id="capture-status-label" class="status-text">Paste or drop capture JSON</span>
-        <div style="display:flex;gap:6px;flex-shrink:0;">
-          <button id="capture-erase-footer-btn" class="icon-btn" type="button" title="Erase current capture">Erase</button>
-          <button id="capture-cancel-btn" class="icon-btn" type="button">Cancel</button>
+        <span id="capture-status-label" class="status-text">Drop or paste JSON</span>
+        <div style="display:flex;gap:5px;flex-shrink:0;">
+          <button id="capture-erase-footer-btn" class="icon-btn" type="button" title="Erase current capture" aria-label="Erase current capture">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h11M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5M4.5 4.5l.6 8.2a1 1 0 0 0 1 .9h3.8a1 1 0 0 0 1-.9l.6-8.2"/></svg>
+          </button>
+          <button id="capture-cancel-btn" class="icon-btn" type="button" title="Close" aria-label="Close">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+          </button>
           <button id="capture-import-btn" class="primary-cta" type="button" disabled>Import to Figma</button>
         </div>
       </footer>
