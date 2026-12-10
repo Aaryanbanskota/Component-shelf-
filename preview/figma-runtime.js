@@ -458,12 +458,12 @@
         const shimTag = `${simScript}<script src="${shimUrl}"></script>`
         let injected = String(html || '')
         if (injected.includes('</head>')) {
-          injected = injected.replace('</head>', `${shimTag}</head>`)
+          injected = injected.replace('</head>', () => `${shimTag}</head>`)
         } else {
           injected = shimTag + injected
         }
         if (themeClass) {
-          injected = injected.replace('<html', `<html${themeClass}`)
+          injected = injected.replace('<html', () => `<html${themeClass}`)
         }
         if (onResize && (options.width || options.height)) {
           onResize(options.width || 820, options.height || 640)

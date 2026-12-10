@@ -17274,7 +17274,7 @@
       };
       var html = __html__;
       var bootScript = `<script>window.__INITIAL_PARAMS__=${JSON.stringify(initial).replace(/</g, "\\u003c")};</script>`;
-      html = html.includes("</head>") ? html.replace("</head>", `${bootScript}</head>`) : bootScript + html;
+      html = html.includes("</head>") ? html.replace("</head>", () => `${bootScript}</head>`) : bootScript + html;
       figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME });
       figma.showUI(html, { width: 380, height: 600, themeColors: true });
       var REGISTRY_STORAGE_KEY = TOOL_ID + ":github-registry-cache-v2";

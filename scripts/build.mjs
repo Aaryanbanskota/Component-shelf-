@@ -72,8 +72,8 @@ async function build() {
   const js = jsRes.outputFiles[0].text.replace(/<\/script>/gi, '<\\/script>')
 
   const html = template
-    .replace('<!--INJECT_CSS-->', `<style>${css}</style>`)
-    .replace('<!--INJECT_JS-->', `<script>${js}</script>`)
+    .replace('<!--INJECT_CSS-->', () => `<style>${css}</style>`)
+    .replace('<!--INJECT_JS-->', () => `<script>${js}</script>`)
 
   fs.writeFileSync(path.join(rootDir, 'ui.html'), html, 'utf8')
 

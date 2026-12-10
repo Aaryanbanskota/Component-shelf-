@@ -674,4 +674,13 @@ assert.match(templateHtml, /id="capture-guide-card"/)
 assert.match(templateHtml, /id="capture-setup-link"/)
 assert.ok(fs.existsSync(path.join(rootDir, '.nojekyll')), '.nojekyll must exist for GitHub Pages')
 
+// 10. Validate built ui.html inline script parses cleanly (guards against String.replace $&/$' corruption)
+const builtUiHtml = fs.readFileSync(path.join(rootDir, 'ui.html'), 'utf8')
+assert.ok(!builtUiHtml.includes('<!--INJECT_JS-->'), 'ui.html must not contain unreplaced <!--INJECT_JS-->')
+assert.ok(!builtUiHtml.includes('<!--INJECT_CSS-->'), 'ui.html must not contain unreplaced <!--INJECT_CSS-->')
+const uiScriptStart = builtUiHtml.indexOf('<script>', builtUiHtml.indexOf('</head>'))
+const uiScriptEnd = builtUiHtml.lastIndexOf('</script>')
+assert.ok(uiScriptStart >= 0 && uiScriptEnd > uiScriptStart, 'ui.html inline script block missing')
+new Function(builtUiHtml.slice(uiScriptStart + 8, uiScriptEnd))
+
 console.log('All Website Capture + GitHub Lazy Registry + Userscript v2.0.0 + Setup Site tests passed!')

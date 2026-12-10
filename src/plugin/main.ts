@@ -177,7 +177,7 @@ const initial: InsertParams & { fromSelection?: boolean } = {
 
 let html = __html__
 const bootScript = `<script>window.__INITIAL_PARAMS__=${JSON.stringify(initial).replace(/</g, '\\u003c')};</script>`
-html = html.includes('</head>') ? html.replace('</head>', `${bootScript}</head>`) : bootScript + html
+html = html.includes('</head>') ? html.replace('</head>', () => `${bootScript}</head>`) : bootScript + html
 
 figma.root.setRelaunchData({ [TOOL_ID]: DISPLAY_NAME })
 figma.showUI(html, { width: 380, height: 600, themeColors: true })
