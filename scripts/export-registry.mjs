@@ -28,8 +28,9 @@ export async function exportRegistryChunks() {
   }
 
   const catsDir = path.join(outDir, 'categories')
-  fs.rmSync(catsDir, { recursive: true, force: true })
-  fs.mkdirSync(catsDir, { recursive: true })
+  const stageDir = path.join(outDir, `.categories.stage.${process.pid}`)
+  fs.rmSync(stageDir, { recursive: true, force: true })
+  fs.mkdirSync(stageDir, { recursive: true })
 
   const chunksMeta = []
   const categoriesMeta = {}
@@ -39,7 +40,7 @@ export async function exportRegistryChunks() {
   for (const catInfo of CATEGORIES) {
     const catId = catInfo.id
     const catItems = CATALOG.filter((item) => item.category === catId)
-    const catDir = path.join(catsDir, catId)
+    const catDir = path.join(stageDir, catId)
     fs.mkdirSync(catDir, { recursive: true })
 
     const catChunks = []
@@ -94,6 +95,12 @@ export async function exportRegistryChunks() {
     categories: categoriesMeta,
     chunks: chunksMeta,
   }
+
+  const prevDir = path.join(outDir, `.categories.old.${process.pid}`)
+  fs.rmSync(prevDir, { recursive: true, force: true })
+  if (fs.existsSync(catsDir)) fs.renameSync(catsDir, prevDir)
+  fs.renameSync(stageDir, catsDir)
+  fs.rmSync(prevDir, { recursive: true, force: true })
 
   fs.writeFileSync(path.join(outDir, 'index.json'), JSON.stringify(indexObj, null, 2), 'utf8')
   return indexObj
