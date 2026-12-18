@@ -203,10 +203,13 @@ function simplifyPointsRdp(
 ): SampledScrollTrack['points'] {
   if (pts.length <= 2) return pts
   const isChanged = (a: SampledScrollTrack['points'][0], b: SampledScrollTrack['points'][0]) =>
-    Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.04 ||
+    Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.03 ||
     a.transform !== b.transform ||
     a.clipPath !== b.clipPath ||
     a.filter !== b.filter ||
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.borderRadius !== b.borderRadius ||
     a.backgroundColor !== b.backgroundColor ||
     JSON.stringify(a.cssVars || {}) !== JSON.stringify(b.cssVars || {})
 
@@ -281,16 +284,27 @@ export async function stabilizePage(
   }> = []
 
   if (sampleUnknownAnimations) {
-    for (const el of document.querySelectorAll('section,article,div,img,svg,h1,h2,h3,p,a,button')) {
+    for (const el of document.querySelectorAll(
+      'section,article,header,nav,div,img,svg,h1,h2,h3,p,a,button,[data-aos],[data-scroll],[data-framer-appear-id]'
+    )) {
       if (el.id === 'cs-host' || el.closest('#cs-host') || isFullscreenOverlay(el)) continue
       const cs = getComputedStyle(el)
+      const hasTransition = cs.transitionDuration && cs.transitionDuration !== '0s'
+      const cls = typeof (el as HTMLElement).className === 'string' ? (el as HTMLElement).className : ''
+      const animHint = /fade|blur|reveal|expand|scale|zoom|card|box|hero|parallax|sticky/i.test(cls)
       if (
         (cs.willChange && cs.willChange !== 'auto') ||
         el.hasAttribute('style') ||
-        parseFloat(cs.opacity) < 0.05 ||
-        cs.transform !== 'none'
+        parseFloat(cs.opacity) < 0.99 ||
+        cs.transform !== 'none' ||
+        cs.filter !== 'none' ||
+        cs.clipPath !== 'none' ||
+        hasTransition ||
+        animHint ||
+        el.tagName === 'SECTION' ||
+        el.tagName === 'ARTICLE'
       ) {
-        if (trackCandidates.length < 180) {
+        if (trackCandidates.length < 320) {
           trackCandidates.push({ el, selector: stableCssSelector(el), points: [] })
         }
       }
@@ -315,6 +329,9 @@ export async function stabilizePage(
         transform: cs.transform,
         clipPath: cs.clipPath === 'none' ? undefined : cs.clipPath,
         filter: cs.filter === 'none' ? undefined : cs.filter,
+        width: cs.width,
+        height: cs.height,
+        borderRadius: cs.borderRadius === '0px' ? undefined : cs.borderRadius,
         backgroundColor: cs.backgroundColor,
         cssVars: Object.keys(cssVars).length ? cssVars : undefined,
       })
@@ -360,9 +377,22 @@ export async function stabilizePage(
       if (y >= mY - 1 && maxY() <= mY + 1) break
     }
 
-    // Final settle pass before returning to top so slow transitions complete cleanly
-    progress(41, 'Settling animations', 'Waiting for remaining animations to complete…')
+    // Final settle pass before returning to top so slow transitions & lazy images complete cleanly
+    progress(41, 'Settling animations', 'Waiting for remaining animations & lazy images…')
     await waitForActiveAnimations(warmupSpeed === 'thorough' ? 3000 : warmupSpeed === 'fast' ? 300 : 1400, checkCancel, true)
+    await Promise.all(
+      Array.from(document.images)
+        .filter((img) => !img.complete)
+        .map((img) =>
+          Promise.race([
+            new Promise<void>((res) => {
+              img.addEventListener('load', () => res(), { once: true })
+              img.addEventListener('error', () => res(), { once: true })
+            }),
+            sleep(2400),
+          ])
+        )
+    )
     markVisible()
 
     progress(43, 'Stabilizing', 'Returning to top & freezing resting state…')
@@ -386,10 +416,14 @@ export async function stabilizePage(
     const first = tc.points[0]
     const varied = tc.points.some(
       (p) =>
-        Math.abs((p.opacity ?? 1) - (first.opacity ?? 1)) > 0.05 ||
+        Math.abs((p.opacity ?? 1) - (first.opacity ?? 1)) > 0.03 ||
         p.transform !== first.transform ||
         p.clipPath !== first.clipPath ||
         p.filter !== first.filter ||
+        p.width !== first.width ||
+        p.height !== first.height ||
+        p.borderRadius !== first.borderRadius ||
+        p.backgroundColor !== first.backgroundColor ||
         JSON.stringify(p.cssVars || {}) !== JSON.stringify(first.cssVars || {})
     )
     if (varied) {

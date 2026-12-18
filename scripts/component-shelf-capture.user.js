@@ -882,6 +882,81 @@
       } catch {
       }
     }
+    const hoverCandidates = Array.from(
+      document.querySelectorAll('[data-hover],[class*="card"],[class*="box"],[class*="tile"],article,a,button')
+    ).filter((el) => {
+      if (el.closest("#cs-host") || el.id === "cs-host") return false;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return false;
+      const r = el.getBoundingClientRect();
+      return r.width >= 24 && r.height >= 24;
+    });
+    for (const el of hoverCandidates.slice(0, 16)) {
+      checkCancel?.();
+      const trigSel = stableCssSelector(el);
+      if (!trigSel) continue;
+      const attrChanges = [];
+      const classAdded = /* @__PURE__ */ new Set();
+      const classRemoved = /* @__PURE__ */ new Set();
+      const revealedAssets = /* @__PURE__ */ new Set();
+      let targetSel = trigSel;
+      const mo = new MutationObserver((muts) => {
+        for (const m of muts) {
+          if (!(m.target instanceof Element) || m.target.id === "cs-host" || m.target.closest("#cs-host")) continue;
+          if (m.attributeName === "class") {
+            const oldCls = (m.oldValue || "").split(/\s+/).filter(Boolean);
+            const newCls = (typeof m.target.className === "string" ? m.target.className : "").split(/\s+/).filter(Boolean);
+            newCls.filter((c) => !oldCls.includes(c)).forEach((c) => classAdded.add(c));
+            oldCls.filter((c) => !newCls.includes(c)).forEach((c) => classRemoved.add(c));
+            targetSel = stableCssSelector(m.target) || targetSel;
+          } else if (m.attributeName) {
+            const val = m.target.getAttribute(m.attributeName);
+            attrChanges.push({ name: m.attributeName, from: m.oldValue, to: val });
+            targetSel = stableCssSelector(m.target) || targetSel;
+            if (m.attributeName === "src" && val && !val.startsWith("data:")) revealedAssets.add(val);
+          }
+        }
+      });
+      try {
+        if (document.body) {
+          mo.observe(document.body, {
+            subtree: true,
+            attributes: true,
+            attributeOldValue: true,
+            attributeFilter: ["class", "style", "src", "data-state", "aria-expanded"]
+          });
+        }
+        el.dispatchEvent(new PointerEvent("pointerenter", { bubbles: false }));
+        el.dispatchEvent(new MouseEvent("mouseenter", { bubbles: false }));
+        el.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+        await sleep(50);
+        for (const img of el.querySelectorAll("img[src]")) {
+          const s = img.currentSrc || img.getAttribute("src") || "";
+          if (s && !s.startsWith("data:")) revealedAssets.add(s);
+        }
+      } catch {
+      } finally {
+        mo.disconnect();
+        try {
+          el.dispatchEvent(new MouseEvent("mouseleave", { bubbles: false, clientX: -9999, clientY: -9999 }));
+          el.dispatchEvent(new MouseEvent("mouseout", { bubbles: true, clientX: -9999, clientY: -9999 }));
+          el.dispatchEvent(new PointerEvent("pointerleave", { bubbles: false, clientX: -9999, clientY: -9999 }));
+        } catch {
+        }
+      }
+      if (classAdded.size || classRemoved.size || attrChanges.length) {
+        out.push({
+          id: `HOV-${out.length + 1}`,
+          triggerSelector: trigSel,
+          eventType: "hover",
+          targetSelector: targetSel,
+          classAdded: [...classAdded],
+          classRemoved: [...classRemoved],
+          attrChanges: attrChanges.slice(0, 6),
+          revealedAssetUrls: revealedAssets.size ? [...revealedAssets] : void 0
+        });
+      }
+    }
     return out;
   }
   function buildAnimationsExport(hooks, stab, interactions, opts) {
@@ -1012,10 +1087,23 @@
     const gsapTargets = new Set(hooks.gsapTweens.map((t) => t.targetSelector).filter(Boolean));
     const nonGsapTracks = stab.sampledTracks.filter((tr) => tr.targetSelector && !gsapTargets.has(tr.targetSelector));
     if (nonGsapTracks.length > 0) {
-      lines.push(`  const scrollTracks = ${JSON.stringify(nonGsapTracks.slice(0, 120))};`);
+      lines.push(`  const scrollTracks = ${JSON.stringify(nonGsapTracks.slice(0, 180))};`);
       lines.push(
         "  if (!reduced && scrollTracks.length) {",
         "    const lerp = (a, b, t) => a + (b - a) * t;",
+        "    const lerpUnit = (a, b, t) => {",
+        "      const na = parseFloat(a), nb = parseFloat(b);",
+        "      if (!Number.isFinite(na) || !Number.isFinite(nb)) return t >= 0.5 ? b : a;",
+        '      const u = (String(a).match(/[a-z%]+$/i) || ["px"])[0];',
+        "      return Number(lerp(na, nb, t).toFixed(2)) + u;",
+        "    };",
+        "    const lerpBlur = (a, b, t) => {",
+        '      const ma = String(a || "").match(/blur\\(([\\d.]+)px\\)/i);',
+        '      const mb = String(b || "").match(/blur\\(([\\d.]+)px\\)/i);',
+        "      if (!ma && !mb) return t >= 0.5 ? b : a;",
+        "      const va = ma ? parseFloat(ma[1]) : 0, vb = mb ? parseFloat(mb[1]) : 0;",
+        "      return `blur(${Number(lerp(va, vb, t).toFixed(2))}px)`;",
+        "    };",
         "    const applyTracks = () => {",
         "      const y = window.scrollY;",
         "      for (const tr of scrollTracks) {",
@@ -1032,10 +1120,13 @@
         "        const span = Math.max(1, p1.t - p0.t);",
         "        const ratio = p0 === p1 ? 0 : Math.max(0, Math.min(1, (y - p0.t) / span));",
         "        if (p0.opacity !== undefined && p1.opacity !== undefined) el.style.opacity = String(Number(lerp(p0.opacity, p1.opacity, ratio).toFixed(3)));",
+        '        if (p0.filter || p1.filter) el.style.filter = lerpBlur(p0.filter || "blur(0px)", p1.filter || "blur(0px)", ratio);',
+        "        if (p0.width && p1.width && p0.width !== p1.width) el.style.width = lerpUnit(p0.width, p1.width, ratio);",
+        "        if (p0.height && p1.height && p0.height !== p1.height) el.style.height = lerpUnit(p0.height, p1.height, ratio);",
         "        const chosen = ratio >= 0.5 ? p1 : p0;",
         '        if (chosen.transform && chosen.transform !== "none") el.style.transform = chosen.transform;',
         "        if (chosen.clipPath) el.style.clipPath = chosen.clipPath;",
-        "        if (chosen.filter) el.style.filter = chosen.filter;",
+        "        if (chosen.borderRadius) el.style.borderRadius = chosen.borderRadius;",
         "        if (chosen.cssVars) { for (const [k, v] of Object.entries(chosen.cssVars)) el.style.setProperty(k, v); }",
         "      }",
         "    };",
@@ -1051,11 +1142,24 @@
         "    const trig = document.querySelector(it.triggerSelector);",
         "    const tgt = document.querySelector(it.targetSelector);",
         "    if (!trig || !tgt) continue;",
-        '    trig.addEventListener(it.eventType || "click", () => {',
-        "      for (const c of it.classRemoved || []) tgt.classList.remove(c);",
-        "      for (const c of it.classAdded || []) tgt.classList.add(c);",
-        "      for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }",
-        "    });",
+        '    if (it.eventType === "hover") {',
+        '      trig.addEventListener("mouseenter", () => {',
+        "        for (const c of it.classRemoved || []) tgt.classList.remove(c);",
+        "        for (const c of it.classAdded || []) tgt.classList.add(c);",
+        "        for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }",
+        "      });",
+        '      trig.addEventListener("mouseleave", () => {',
+        "        for (const c of it.classAdded || []) tgt.classList.remove(c);",
+        "        for (const c of it.classRemoved || []) tgt.classList.add(c);",
+        "        for (const a of it.attrChanges || []) { if (a.from === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.from); }",
+        "      });",
+        "    } else {",
+        '      trig.addEventListener(it.eventType || "click", () => {',
+        "        for (const c of it.classRemoved || []) tgt.classList.remove(c);",
+        "        for (const c of it.classAdded || []) tgt.classList.add(c);",
+        "        for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }",
+        "      });",
+        "    }",
         "  }"
       );
     }
@@ -4211,7 +4315,7 @@ ${clonedRoot.outerHTML}`,
   }
   function simplifyPointsRdp(pts, epsilon = 2) {
     if (pts.length <= 2) return pts;
-    const isChanged = (a, b) => Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.04 || a.transform !== b.transform || a.clipPath !== b.clipPath || a.filter !== b.filter || a.backgroundColor !== b.backgroundColor || JSON.stringify(a.cssVars || {}) !== JSON.stringify(b.cssVars || {});
+    const isChanged = (a, b) => Math.abs((a.opacity ?? 1) - (b.opacity ?? 1)) > 0.03 || a.transform !== b.transform || a.clipPath !== b.clipPath || a.filter !== b.filter || a.width !== b.width || a.height !== b.height || a.borderRadius !== b.borderRadius || a.backgroundColor !== b.backgroundColor || JSON.stringify(a.cssVars || {}) !== JSON.stringify(b.cssVars || {});
     const out = [pts[0]];
     for (let i = 1; i < pts.length - 1; i++) {
       if (isChanged(pts[i], out[out.length - 1]) || pts[i].t - out[out.length - 1].t >= epsilon * 150) {
@@ -4260,11 +4364,16 @@ ${clonedRoot.outerHTML}`,
     };
     const trackCandidates = [];
     if (sampleUnknownAnimations) {
-      for (const el of document.querySelectorAll("section,article,div,img,svg,h1,h2,h3,p,a,button")) {
+      for (const el of document.querySelectorAll(
+        "section,article,header,nav,div,img,svg,h1,h2,h3,p,a,button,[data-aos],[data-scroll],[data-framer-appear-id]"
+      )) {
         if (el.id === "cs-host" || el.closest("#cs-host") || isFullscreenOverlay(el)) continue;
         const cs = getComputedStyle(el);
-        if (cs.willChange && cs.willChange !== "auto" || el.hasAttribute("style") || parseFloat(cs.opacity) < 0.05 || cs.transform !== "none") {
-          if (trackCandidates.length < 180) {
+        const hasTransition = cs.transitionDuration && cs.transitionDuration !== "0s";
+        const cls = typeof el.className === "string" ? el.className : "";
+        const animHint = /fade|blur|reveal|expand|scale|zoom|card|box|hero|parallax|sticky/i.test(cls);
+        if (cs.willChange && cs.willChange !== "auto" || el.hasAttribute("style") || parseFloat(cs.opacity) < 0.99 || cs.transform !== "none" || cs.filter !== "none" || cs.clipPath !== "none" || hasTransition || animHint || el.tagName === "SECTION" || el.tagName === "ARTICLE") {
+          if (trackCandidates.length < 320) {
             trackCandidates.push({ el, selector: stableCssSelector(el), points: [] });
           }
         }
@@ -4288,6 +4397,9 @@ ${clonedRoot.outerHTML}`,
           transform: cs.transform,
           clipPath: cs.clipPath === "none" ? void 0 : cs.clipPath,
           filter: cs.filter === "none" ? void 0 : cs.filter,
+          width: cs.width,
+          height: cs.height,
+          borderRadius: cs.borderRadius === "0px" ? void 0 : cs.borderRadius,
           backgroundColor: cs.backgroundColor,
           cssVars: Object.keys(cssVars).length ? cssVars : void 0
         });
@@ -4327,8 +4439,19 @@ ${clonedRoot.outerHTML}`,
         sampleCandidates(y);
         if (y >= mY - 1 && maxY() <= mY + 1) break;
       }
-      progress(41, "Settling animations", "Waiting for remaining animations to complete…");
+      progress(41, "Settling animations", "Waiting for remaining animations & lazy images…");
       await waitForActiveAnimations(warmupSpeed === "thorough" ? 3e3 : warmupSpeed === "fast" ? 300 : 1400, checkCancel, true);
+      await Promise.all(
+        Array.from(document.images).filter((img) => !img.complete).map(
+          (img) => Promise.race([
+            new Promise((res) => {
+              img.addEventListener("load", () => res(), { once: true });
+              img.addEventListener("error", () => res(), { once: true });
+            }),
+            sleep(2400)
+          ])
+        )
+      );
       markVisible();
       progress(43, "Stabilizing", "Returning to top & freezing resting state…");
       window.scrollTo({ left: 0, top: 0, behavior: "instant" });
@@ -4348,7 +4471,7 @@ ${clonedRoot.outerHTML}`,
       if (tc.points.length < 2) continue;
       const first = tc.points[0];
       const varied = tc.points.some(
-        (p) => Math.abs((p.opacity ?? 1) - (first.opacity ?? 1)) > 0.05 || p.transform !== first.transform || p.clipPath !== first.clipPath || p.filter !== first.filter || JSON.stringify(p.cssVars || {}) !== JSON.stringify(first.cssVars || {})
+        (p) => Math.abs((p.opacity ?? 1) - (first.opacity ?? 1)) > 0.03 || p.transform !== first.transform || p.clipPath !== first.clipPath || p.filter !== first.filter || p.width !== first.width || p.height !== first.height || p.borderRadius !== first.borderRadius || p.backgroundColor !== first.backgroundColor || JSON.stringify(p.cssVars || {}) !== JSON.stringify(first.cssVars || {})
       );
       if (varied) {
         sampledTracks.push({
@@ -4969,6 +5092,9 @@ ${clonedRoot.outerHTML}`,
         progress(48, "Discovering assets", "Scanning DOM, CSS, srcset, icons & performance resources…");
         const registry = new AssetRegistry();
         registry.discoverFromDocument(opts.includeFonts);
+        for (const it of interactions) {
+          for (const u of it.revealedAssetUrls || []) registry.register(u, "hover-reveal");
+        }
         progress(55, "Extracting CSS", "Reading CSSOM, adoptedStyleSheets, @import & @font-face…");
         const cssRes = await extractAllCss(registry, {
           assetMode: opts.assetMode,

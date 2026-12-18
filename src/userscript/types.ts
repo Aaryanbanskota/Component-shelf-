@@ -82,6 +82,9 @@ export interface SampledScrollTrack {
     transform?: string
     clipPath?: string
     filter?: string
+    width?: string
+    height?: string
+    borderRadius?: string
     backgroundColor?: string
     color?: string
     cssVars?: Record<string, string>
@@ -96,6 +99,7 @@ export interface RecordedInteractionEffect {
   classAdded: string[]
   classRemoved: string[]
   attrChanges: Array<{ name: string; from: string | null; to: string | null }>
+  revealedAssetUrls?: string[]
 }
 
 export interface DetectedLibraries {

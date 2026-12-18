@@ -116,6 +116,91 @@ export async function recordSafeInteractions(checkCancel?: () => void): Promise<
     }
   }
 
+  // Probe interactive cards/boxes/buttons for JS-driven hover animations & hover-revealed images
+  const hoverCandidates = Array.from(
+    document.querySelectorAll('[data-hover],[class*="card"],[class*="box"],[class*="tile"],article,a,button')
+  ).filter((el) => {
+    if (el.closest('#cs-host') || el.id === 'cs-host') return false
+    const cs = getComputedStyle(el)
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false
+    const r = el.getBoundingClientRect()
+    return r.width >= 24 && r.height >= 24
+  })
+
+  for (const el of hoverCandidates.slice(0, 16)) {
+    checkCancel?.()
+    const trigSel = stableCssSelector(el)
+    if (!trigSel) continue
+    const attrChanges: RecordedInteractionEffect['attrChanges'] = []
+    const classAdded = new Set<string>()
+    const classRemoved = new Set<string>()
+    const revealedAssets = new Set<string>()
+    let targetSel = trigSel
+
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (!(m.target instanceof Element) || m.target.id === 'cs-host' || m.target.closest('#cs-host')) continue
+        if (m.attributeName === 'class') {
+          const oldCls = (m.oldValue || '').split(/\s+/).filter(Boolean)
+          const newCls = (typeof (m.target as HTMLElement).className === 'string' ? (m.target as HTMLElement).className : '')
+            .split(/\s+/)
+            .filter(Boolean)
+          newCls.filter((c) => !oldCls.includes(c)).forEach((c) => classAdded.add(c))
+          oldCls.filter((c) => !newCls.includes(c)).forEach((c) => classRemoved.add(c))
+          targetSel = stableCssSelector(m.target) || targetSel
+        } else if (m.attributeName) {
+          const val = m.target.getAttribute(m.attributeName)
+          attrChanges.push({ name: m.attributeName, from: m.oldValue, to: val })
+          targetSel = stableCssSelector(m.target) || targetSel
+          if (m.attributeName === 'src' && val && !val.startsWith('data:')) revealedAssets.add(val)
+        }
+      }
+    })
+
+    try {
+      if (document.body) {
+        mo.observe(document.body, {
+          subtree: true,
+          attributes: true,
+          attributeOldValue: true,
+          attributeFilter: ['class', 'style', 'src', 'data-state', 'aria-expanded'],
+        })
+      }
+      el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false }))
+      el.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }))
+      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
+      await sleep(50)
+      for (const img of el.querySelectorAll('img[src]')) {
+        const s = (img as HTMLImageElement).currentSrc || img.getAttribute('src') || ''
+        if (s && !s.startsWith('data:')) revealedAssets.add(s)
+      }
+    } catch {
+      // ignore hover probe error
+    } finally {
+      mo.disconnect()
+      try {
+        el.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false, clientX: -9999, clientY: -9999 }))
+        el.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, clientX: -9999, clientY: -9999 }))
+        el.dispatchEvent(new PointerEvent('pointerleave', { bubbles: false, clientX: -9999, clientY: -9999 }))
+      } catch {
+        // ignore leave error
+      }
+    }
+
+    if (classAdded.size || classRemoved.size || attrChanges.length) {
+      out.push({
+        id: `HOV-${out.length + 1}`,
+        triggerSelector: trigSel,
+        eventType: 'hover',
+        targetSelector: targetSel,
+        classAdded: [...classAdded],
+        classRemoved: [...classRemoved],
+        attrChanges: attrChanges.slice(0, 6),
+        revealedAssetUrls: revealedAssets.size ? [...revealedAssets] : undefined,
+      })
+    }
+  }
+
   return out
 }
 
@@ -270,10 +355,23 @@ export function buildAnimationsExport(
   const gsapTargets = new Set(hooks.gsapTweens.map((t) => t.targetSelector).filter(Boolean))
   const nonGsapTracks = stab.sampledTracks.filter((tr) => tr.targetSelector && !gsapTargets.has(tr.targetSelector))
   if (nonGsapTracks.length > 0) {
-    lines.push(`  const scrollTracks = ${JSON.stringify(nonGsapTracks.slice(0, 120))};`)
+    lines.push(`  const scrollTracks = ${JSON.stringify(nonGsapTracks.slice(0, 180))};`)
     lines.push(
       '  if (!reduced && scrollTracks.length) {',
       '    const lerp = (a, b, t) => a + (b - a) * t;',
+      '    const lerpUnit = (a, b, t) => {',
+      '      const na = parseFloat(a), nb = parseFloat(b);',
+      '      if (!Number.isFinite(na) || !Number.isFinite(nb)) return t >= 0.5 ? b : a;',
+      '      const u = (String(a).match(/[a-z%]+$/i) || ["px"])[0];',
+      '      return Number(lerp(na, nb, t).toFixed(2)) + u;',
+      '    };',
+      '    const lerpBlur = (a, b, t) => {',
+      '      const ma = String(a || "").match(/blur\\(([\\d.]+)px\\)/i);',
+      '      const mb = String(b || "").match(/blur\\(([\\d.]+)px\\)/i);',
+      '      if (!ma && !mb) return t >= 0.5 ? b : a;',
+      '      const va = ma ? parseFloat(ma[1]) : 0, vb = mb ? parseFloat(mb[1]) : 0;',
+      '      return `blur(${Number(lerp(va, vb, t).toFixed(2))}px)`;',
+      '    };',
       '    const applyTracks = () => {',
       '      const y = window.scrollY;',
       '      for (const tr of scrollTracks) {',
@@ -290,10 +388,13 @@ export function buildAnimationsExport(
       '        const span = Math.max(1, p1.t - p0.t);',
       '        const ratio = p0 === p1 ? 0 : Math.max(0, Math.min(1, (y - p0.t) / span));',
       '        if (p0.opacity !== undefined && p1.opacity !== undefined) el.style.opacity = String(Number(lerp(p0.opacity, p1.opacity, ratio).toFixed(3)));',
+      '        if (p0.filter || p1.filter) el.style.filter = lerpBlur(p0.filter || "blur(0px)", p1.filter || "blur(0px)", ratio);',
+      '        if (p0.width && p1.width && p0.width !== p1.width) el.style.width = lerpUnit(p0.width, p1.width, ratio);',
+      '        if (p0.height && p1.height && p0.height !== p1.height) el.style.height = lerpUnit(p0.height, p1.height, ratio);',
       '        const chosen = ratio >= 0.5 ? p1 : p0;',
       '        if (chosen.transform && chosen.transform !== "none") el.style.transform = chosen.transform;',
       '        if (chosen.clipPath) el.style.clipPath = chosen.clipPath;',
-      '        if (chosen.filter) el.style.filter = chosen.filter;',
+      '        if (chosen.borderRadius) el.style.borderRadius = chosen.borderRadius;',
       '        if (chosen.cssVars) { for (const [k, v] of Object.entries(chosen.cssVars)) el.style.setProperty(k, v); }',
       '      }',
       '    };',
@@ -303,7 +404,7 @@ export function buildAnimationsExport(
     )
   }
 
-  // 6. Recorded interaction handlers
+  // 6. Recorded interaction handlers (click & hover)
   if (interactions.length > 0) {
     lines.push(`  const interactions = ${JSON.stringify(interactions)};`)
     lines.push(
@@ -311,11 +412,24 @@ export function buildAnimationsExport(
       '    const trig = document.querySelector(it.triggerSelector);',
       '    const tgt = document.querySelector(it.targetSelector);',
       '    if (!trig || !tgt) continue;',
-      '    trig.addEventListener(it.eventType || "click", () => {',
-      '      for (const c of it.classRemoved || []) tgt.classList.remove(c);',
-      '      for (const c of it.classAdded || []) tgt.classList.add(c);',
-      '      for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }',
-      '    });',
+      '    if (it.eventType === "hover") {',
+      '      trig.addEventListener("mouseenter", () => {',
+      '        for (const c of it.classRemoved || []) tgt.classList.remove(c);',
+      '        for (const c of it.classAdded || []) tgt.classList.add(c);',
+      '        for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }',
+      '      });',
+      '      trig.addEventListener("mouseleave", () => {',
+      '        for (const c of it.classAdded || []) tgt.classList.remove(c);',
+      '        for (const c of it.classRemoved || []) tgt.classList.add(c);',
+      '        for (const a of it.attrChanges || []) { if (a.from === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.from); }',
+      '      });',
+      '    } else {',
+      '      trig.addEventListener(it.eventType || "click", () => {',
+      '        for (const c of it.classRemoved || []) tgt.classList.remove(c);',
+      '        for (const c of it.classAdded || []) tgt.classList.add(c);',
+      '        for (const a of it.attrChanges || []) { if (a.to === null) tgt.removeAttribute(a.name); else tgt.setAttribute(a.name, a.to); }',
+      '      });',
+      '    }',
       '  }'
     )
   }

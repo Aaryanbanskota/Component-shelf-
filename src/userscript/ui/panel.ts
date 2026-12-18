@@ -614,6 +614,9 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
       progress(48, 'Discovering assets', 'Scanning DOM, CSS, srcset, icons & performance resources…')
       const registry = new AssetRegistry()
       registry.discoverFromDocument(opts.includeFonts)
+      for (const it of interactions) {
+        for (const u of it.revealedAssetUrls || []) registry.register(u, 'hover-reveal')
+      }
 
       progress(55, 'Extracting CSS', 'Reading CSSOM, adoptedStyleSheets, @import & @font-face…')
       const cssRes = await extractAllCss(registry, {
