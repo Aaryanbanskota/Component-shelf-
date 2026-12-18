@@ -227,8 +227,18 @@ export async function extractAllCss(
       // Check if an extracted CSS rule already defines this pseudo for this class/id
       const idOrCls = el.id ? `#${el.id}${pseudo}` : (typeof (el as HTMLElement).className === 'string' && (el as HTMLElement).className.trim() ? `.${(el as HTMLElement).className.trim().split(/\s+/)[0]}${pseudo}` : '')
       if (idOrCls && joinedSoFar.includes(idOrCls)) continue
-      if (pseudoRules.length < 80) {
-        pseudoRules.push(`${sel}${pseudo} { content: ${pcs.content}; display: ${pcs.display}; color: ${pcs.color}; }`)
+      if (pseudoRules.length < 120) {
+        const decls = [
+          `content: ${pcs.content}`,
+          `display: ${pcs.display}`,
+          `color: ${pcs.color}`,
+          pcs.position !== 'static' ? `position: ${pcs.position}` : '',
+          pcs.width && pcs.width !== 'auto' ? `width: ${pcs.width}` : '',
+          pcs.height && pcs.height !== 'auto' ? `height: ${pcs.height}` : '',
+          pcs.backgroundColor && pcs.backgroundColor !== 'rgba(0, 0, 0, 0)' ? `background-color: ${pcs.backgroundColor}` : '',
+          pcs.transform && pcs.transform !== 'none' ? `transform: ${pcs.transform}` : '',
+        ].filter(Boolean)
+        pseudoRules.push(`${sel}${pseudo} { ${decls.join('; ')}; }`)
         pseudoFallbackCount++
       }
     }

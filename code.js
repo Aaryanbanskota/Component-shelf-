@@ -15730,6 +15730,27 @@
   });
 
   // src/websiteCapture/styleMappers.ts
+  function linearToSrgbChannel(c) {
+    const clamped = Math.max(0, Math.min(1, c));
+    return clamped <= 31308e-7 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  }
+  function oklabToSrgb(L, a, b, alpha) {
+    const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+    const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+    const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+    const l = l_ * l_ * l_;
+    const m = m_ * m_ * m_;
+    const s = s_ * s_ * s_;
+    const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
+    const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
+    const lb = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+    return {
+      r: linearToSrgbChannel(lr),
+      g: linearToSrgbChannel(lg),
+      b: linearToSrgbChannel(lb),
+      a: alpha
+    };
+  }
   function parseCssColor(raw) {
     if (typeof raw !== "string") return null;
     const s = raw.trim().toLowerCase();
@@ -15819,22 +15840,66 @@
         }
       }
     }
-    const srgbMatch = s.match(/^color\(\s*srgb\s+([^)]+)\)$/);
-    if (srgbMatch) {
-      const body = srgbMatch[1].replace(/\//g, " ").trim();
+    const colorFnMatch = s.match(/^color\(\s*(srgb|srgb-linear|display-p3)\s+([^)]+)\)$/);
+    if (colorFnMatch) {
+      const space = colorFnMatch[1];
+      const body = colorFnMatch[2].replace(/\//g, " ").trim();
       const parts = body.split(/\s+/).filter(Boolean);
       if (parts.length >= 3) {
-        const ch = (tok) => tok.endsWith("%") ? Math.max(0, Math.min(1, parseFloat(tok) / 100)) : Math.max(0, Math.min(1, parseFloat(tok)));
-        const r = ch(parts[0]);
-        const g = ch(parts[1]);
-        const b = ch(parts[2]);
+        const ch = (tok) => tok.endsWith("%") ? parseFloat(tok) / 100 : parseFloat(tok);
+        let r = ch(parts[0]);
+        let g = ch(parts[1]);
+        let b = ch(parts[2]);
         let a = 1;
         if (parts[3] !== void 0) {
           a = parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
           if (!Number.isFinite(a)) a = 1;
           a = Math.max(0, Math.min(1, a));
         }
-        if ([r, g, b].every((n) => Number.isFinite(n))) return { r, g, b, a };
+        if ([r, g, b].every((n) => Number.isFinite(n))) {
+          if (space === "srgb-linear") {
+            return { r: linearToSrgbChannel(r), g: linearToSrgbChannel(g), b: linearToSrgbChannel(b), a };
+          }
+          if (space === "display-p3") {
+            const toLin = (v) => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+            const pr = toLin(r), pg = toLin(g), pb = toLin(b);
+            const sr = 1.2249401 * pr - 0.2249401 * pg;
+            const sg = -0.0420569 * pr + 1.0420569 * pg;
+            const sb = -0.0196376 * pr - 0.0786361 * pg + 1.0982737 * pb;
+            return { r: linearToSrgbChannel(sr), g: linearToSrgbChannel(sg), b: linearToSrgbChannel(sb), a };
+          }
+          return { r: Math.max(0, Math.min(1, r)), g: Math.max(0, Math.min(1, g)), b: Math.max(0, Math.min(1, b)), a };
+        }
+      }
+    }
+    const okMatch = s.match(/^(oklab|oklch)\(([^)]+)\)$/);
+    if (okMatch) {
+      const mode = okMatch[1];
+      const body = okMatch[2].replace(/\//g, " ").trim();
+      const parts = body.split(/\s+/).filter(Boolean);
+      if (parts.length >= 3) {
+        const parseL = (t) => t.endsWith("%") ? parseFloat(t) / 100 : parseFloat(t);
+        const L = parseL(parts[0]);
+        let a = 1;
+        if (parts[3] !== void 0) {
+          a = parts[3].endsWith("%") ? parseFloat(parts[3]) / 100 : parseFloat(parts[3]);
+          if (!Number.isFinite(a)) a = 1;
+          a = Math.max(0, Math.min(1, a));
+        }
+        if (mode === "oklab") {
+          const oa = parts[1].endsWith("%") ? parseFloat(parts[1]) / 100 * 0.4 : parseFloat(parts[1]);
+          const ob = parts[2].endsWith("%") ? parseFloat(parts[2]) / 100 * 0.4 : parseFloat(parts[2]);
+          if ([L, oa, ob].every(Number.isFinite)) return oklabToSrgb(L, oa, ob, a);
+        } else {
+          const C = parts[1].endsWith("%") ? parseFloat(parts[1]) / 100 * 0.4 : parseFloat(parts[1]);
+          let H = parseFloat(parts[2]);
+          if (parts[2].endsWith("rad")) H = H * 180 / Math.PI;
+          else if (parts[2].endsWith("turn")) H = H * 360;
+          const hRad = H * Math.PI / 180;
+          if ([L, C, hRad].every(Number.isFinite)) {
+            return oklabToSrgb(L, C * Math.cos(hRad), C * Math.sin(hRad), a);
+          }
+        }
       }
     }
     return null;
@@ -16046,7 +16111,7 @@
   function parseColorStops(rawStops) {
     const colorStops = [];
     rawStops.forEach((tok, idx) => {
-      const cMatch = tok.match(/(?:rgba?|hsla?|color)\([^)]+\)|#[0-9a-f]{3,8}|[a-z]+/i);
+      const cMatch = tok.match(/(?:rgba?|hsla?|oklab|oklch|color)\([^)]+\)|#[0-9a-f]{3,8}|\b[a-z]+\b/i);
       const c = cMatch ? parseCssColor(cMatch[0]) : null;
       if (!c) return;
       const pctMatch = tok.match(/(\d+(?:\.\d+)?)%/);
@@ -16241,10 +16306,20 @@
     const jc = String(st.justifyContent || "flex-start").toLowerCase();
     if (jc.includes("around") || jc.includes("evenly")) return false;
     const isRow = auto.layoutMode === "HORIZONTAL";
-    const tol = 3;
+    const tol = 1.5;
     const pw = node.bounds.width * scale;
     const ph = node.bounds.height * scale;
     const [pt, pr, pb, pl] = auto.padding;
+    if (st.borders && (st.borders.top?.width || st.borders.right?.width || st.borders.bottom?.width || st.borders.left?.width)) {
+      return false;
+    }
+    for (const c of children) {
+      if (c.type === "text") {
+        const ta = String(c.style?.textAlign || "left").toLowerCase();
+        if (ta !== "left" && ta !== "start") return false;
+        if (c.lines && c.lines.length > 1) return false;
+      }
+    }
     if (children.length > 1 && auto.primaryAxisAlignItems === "MIN") {
       const firstStart = (isRow ? children[0].bounds.x : children[0].bounds.y) * scale;
       const expectedStart = isRow ? pl : pt;
@@ -16299,6 +16374,26 @@
         blue: { r: 0, g: 0, b: 1, a: 1 },
         gray: { r: 128 / 255, g: 128 / 255, b: 128 / 255, a: 1 },
         grey: { r: 128 / 255, g: 128 / 255, b: 128 / 255, a: 1 },
+        silver: { r: 192 / 255, g: 192 / 255, b: 192 / 255, a: 1 },
+        maroon: { r: 128 / 255, g: 0, b: 0, a: 1 },
+        purple: { r: 128 / 255, g: 0, b: 128 / 255, a: 1 },
+        fuchsia: { r: 1, g: 0, b: 1, a: 1 },
+        magenta: { r: 1, g: 0, b: 1, a: 1 },
+        lime: { r: 0, g: 1, b: 0, a: 1 },
+        olive: { r: 128 / 255, g: 128 / 255, b: 0, a: 1 },
+        yellow: { r: 1, g: 1, b: 0, a: 1 },
+        navy: { r: 0, g: 0, b: 128 / 255, a: 1 },
+        teal: { r: 0, g: 128 / 255, b: 128 / 255, a: 1 },
+        aqua: { r: 0, g: 1, b: 1, a: 1 },
+        cyan: { r: 0, g: 1, b: 1, a: 1 },
+        orange: { r: 1, g: 165 / 255, b: 0, a: 1 },
+        pink: { r: 1, g: 192 / 255, b: 203 / 255, a: 1 },
+        gold: { r: 1, g: 215 / 255, b: 0, a: 1 },
+        coral: { r: 1, g: 127 / 255, b: 80 / 255, a: 1 },
+        crimson: { r: 220 / 255, g: 20 / 255, b: 60 / 255, a: 1 },
+        indigo: { r: 75 / 255, g: 0, b: 130 / 255, a: 1 },
+        violet: { r: 238 / 255, g: 130 / 255, b: 238 / 255, a: 1 },
+        rebeccapurple: { r: 102 / 255, g: 51 / 255, b: 153 / 255, a: 1 },
         transparent: { r: 0, g: 0, b: 0, a: 0 }
       };
       BLEND_MODE_MAP = {
@@ -16800,7 +16895,7 @@
         if (textFills.length > 0) {
           textNode.fills = textFills;
         } else {
-          const textPaint = cssColorToSolidPaint(st.fill || st.color);
+          const textPaint = cssColorToSolidPaint(st.fill) || cssColorToSolidPaint(st.color);
           textNode.fills = textPaint ? [textPaint] : [{ type: "SOLID", color: { r: 0.08, g: 0.08, b: 0.1 }, opacity: 1 }];
         }
         const align = String(st.textAlign || "left").toLowerCase();
@@ -16837,12 +16932,12 @@
           }
         }
         const singleLine = node.lines && node.lines.length <= 1 || st.whiteSpace === "nowrap";
-        const padWidth = Math.max(6, Math.ceil(fontSize * 0.35));
+        const padWidth = Math.max(4, Math.ceil(fontSize * 0.25));
         if (singleLine && align !== "center" && align !== "right") {
           textNode.resize(w + padWidth, Math.max(h, fontSize));
           textNode.textAutoResize = "WIDTH_AND_HEIGHT";
         } else {
-          textNode.resize(w + padWidth, Math.max(h, fontSize));
+          textNode.resize(Math.max(1, w), Math.max(h, fontSize));
           textNode.textAutoResize = "HEIGHT";
         }
         applyCenterRotation(textNode, x, y, w, h, node.transform?.rotation);

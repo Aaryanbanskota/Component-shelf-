@@ -127,25 +127,33 @@ const colorCtx = colorCanvas ? colorCanvas.getContext('2d', { willReadFrequently
 const colorCache = new Map<string, string | null>()
 
 export function normColor(c: string | null | undefined): string | null {
-  if (!c || c === 'transparent') return null
-  if (/^rgba?\([^/]*,/.test(c)) {
-    return /^rgba/.test(c) && /,\s*0\)$/.test(c) ? null : c
+  if (!c) return null
+  const trimmed = c.trim()
+  if (!trimmed || trimmed === 'transparent' || trimmed === 'none' || trimmed === 'rgba(0, 0, 0, 0)') return null
+  if (/^rgba?\([^/]*,/.test(trimmed)) {
+    return /^rgba/.test(trimmed) && /,\s*0(?:\.0+)?\s*\)$/.test(trimmed) ? null : trimmed
   }
-  if (colorCache.has(c)) return colorCache.get(c) ?? null
-  let v: string | null = c
+  if (colorCache.has(trimmed)) return colorCache.get(trimmed) ?? null
+  let v: string | null = null
   try {
     if (colorCtx) {
+      if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && !CSS.supports('color', trimmed)) {
+        colorCache.set(trimmed, null)
+        return null
+      }
       colorCtx.clearRect(0, 0, 1, 1)
-      colorCtx.fillStyle = '#000'
-      colorCtx.fillStyle = c
+      colorCtx.fillStyle = 'rgba(0, 0, 0, 0)'
+      colorCtx.fillStyle = trimmed
       colorCtx.fillRect(0, 0, 1, 1)
       const d = colorCtx.getImageData(0, 0, 1, 1).data
       v = d[3] === 0 ? null : `rgba(${d[0]}, ${d[1]}, ${d[2]}, ${+(d[3] / 255).toFixed(3)})`
+    } else {
+      v = trimmed
     }
   } catch {
-    v = c
+    v = trimmed
   }
-  colorCache.set(c, v)
+  colorCache.set(trimmed, v)
   return v
 }
 

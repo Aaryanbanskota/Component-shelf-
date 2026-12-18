@@ -254,6 +254,8 @@ export class AssetRegistry {
       }
       if (img.dataset.src) this.register(img.dataset.src, 'lazy-img', dims)
       if (img.dataset.lazySrc) this.register(img.dataset.lazySrc, 'lazy-img', dims)
+      if (img.dataset.original) this.register(img.dataset.original, 'lazy-img', dims)
+      if (img.dataset.url) this.register(img.dataset.url, 'lazy-img', dims)
     }
     for (const s of document.querySelectorAll('picture source, video source')) {
       if (s.closest('#cs-host')) continue

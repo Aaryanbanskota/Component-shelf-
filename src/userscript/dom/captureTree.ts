@@ -70,9 +70,10 @@ function bgLayersOf(cs: CSSStyleDeclaration, urlsOut: Set<string>): Array<Record
   })
 }
 
-function stackingContextSort<T extends { el: Element; node: Record<string, unknown> }>(items: T[]): T[] {
+function stackingContextSort<T extends { el: Element | null; node: Record<string, unknown> }>(items: T[]): T[] {
   return items
     .map((item, idx) => {
+      if (!item.el) return { item, idx, rank: 0 }
       const cs = getComputedStyle(item.el)
       const positioned = cs.position !== 'static'
       const z = cs.zIndex === 'auto' ? 0 : parseInt(cs.zIndex, 10) || 0
@@ -161,7 +162,7 @@ function serializeSvgElement(svg: SVGSVGElement, view: Window, unionRect: DOMRec
  */
 export function buildFigmaCaptureTree(
   stab: StabilizeResult,
-  opts: { viewOnly: boolean; log: LogCollector }
+  opts: { viewOnly: boolean; log: LogCollector; onProgress?: (pct: number, detail: string) => void }
 ): CaptureBuildResult {
   const S = stab.dpr || 1
   const P = (v: number) => r2(v * S)
@@ -175,6 +176,14 @@ export function buildFigmaCaptureTree(
   let seen = 0
   const MAX_NODES = 60000
   const MAX_DEPTH = 150
+  const estTotal = Math.min(MAX_NODES, Math.max(20, document.querySelectorAll('*').length))
+  let lastReportedSeen = 0
+  const reportDomProgress = () => {
+    if (!opts.onProgress || seen - lastReportedSeen < 120) return
+    lastReportedSeen = seen
+    const ratio = Math.min(1, seen / estTotal)
+    opts.onProgress(48 + ratio * 22, `Capturing DOM nodes (${seen.toLocaleString()}/${estTotal.toLocaleString()})…`)
+  }
 
   const bside = (cs: CSSStyleDeclaration, side: string) => {
     const w = num((cs as unknown as Record<string, string>)[`border${side}Width`])
@@ -334,6 +343,7 @@ export function buildFigmaCaptureTree(
     if (staggered) {
       return outLines.map((l) => {
         seen++
+    reportDomProgress()
         return {
           id: '',
           type: 'text',
@@ -349,6 +359,7 @@ export function buildFigmaCaptureTree(
       })
     }
     seen++
+    reportDomProgress()
     const full = outLines.map((l) => l.text).join(preserve ? '\n' : ' ')
     return [
       {
@@ -384,7 +395,20 @@ export function buildFigmaCaptureTree(
     if (childrenNodes.length !== 1) return false
     const hasBg = Boolean(normColor(cs.backgroundColor)) || cs.backgroundImage !== 'none'
     const hasBd = num(cs.borderTopWidth) > 0 || num(cs.borderRightWidth) > 0 || num(cs.borderBottomWidth) > 0 || num(cs.borderLeftWidth) > 0
-    return !hasBg && !hasBd && cs.boxShadow === 'none' && cs.position === 'static' && cs.transform === 'none' && !el.id
+    return (
+      !hasBg &&
+      !hasBd &&
+      cs.boxShadow === 'none' &&
+      cs.position === 'static' &&
+      cs.transform === 'none' &&
+      cs.filter === 'none' &&
+      cs.clipPath === 'none' &&
+      cs.overflowX === 'visible' &&
+      cs.overflowY === 'visible' &&
+      cs.zIndex === 'auto' &&
+      parseFloat(cs.opacity) >= 0.999 &&
+      !el.id
+    )
   }
 
   function buildEl(el: Element, org: { x: number; y: number }, depth: number, insideFixed: boolean): Array<{ el: Element | null; node: Record<string, unknown> }> {
@@ -395,8 +419,11 @@ export function buildFigmaCaptureTree(
     const view = el.ownerDocument.defaultView || window
     const cs = view.getComputedStyle(el)
 
-    // Hidden / opacity:0 / visibility:hidden / display:none -> skipped (never exported as visible)
-    if (cs.display === 'none' || cs.visibility !== 'visible' || parseFloat(cs.opacity) <= 0.005) return []
+    // Hidden / opacity:0 / visibility:hidden / display:none -> skipped (unless revealed during scroll warm-up)
+    const rawOpacity = parseFloat(cs.opacity) || 0
+    const peakOp = stab.peakOpacity.get(el) || 0
+    const effectiveOpacity = Math.max(rawOpacity, peakOp)
+    if (cs.display === 'none' || cs.visibility !== 'visible' || effectiveOpacity <= 0.005) return []
     if (el.classList && el.classList.contains('sr-only')) return []
 
     if (cs.display === 'contents' || tU === 'PICTURE') {
@@ -453,7 +480,7 @@ export function buildFigmaCaptureTree(
       }
     }
 
-    const isFixedOrSticky = (cs.position === 'fixed' || cs.position === 'sticky') && el !== document.body && !insideFixed
+    const isFixedOrSticky = cs.position === 'fixed' && el !== document.body && !insideFixed
     const targetOrg = isFixedOrSticky ? { x: sx, y: sy } : org
 
     let type = 'container'
@@ -471,6 +498,7 @@ export function buildFigmaCaptureTree(
     }
 
     const nodeStyle = styleOf(cs, bw, bh, elScale)
+    nodeStyle.opacity = effectiveOpacity
     const node: Record<string, unknown> = {
       id: '',
       type,
@@ -486,7 +514,22 @@ export function buildFigmaCaptureTree(
       children: [],
     }
     if (Object.keys(attrs).length) node.attrs = attrs
+    if (type === 'input') {
+      const inp = el as HTMLInputElement
+      const itype = (inp.type || tag).toLowerCase()
+      if (itype === 'checkbox' || itype === 'radio' || itype === 'range') {
+        node.control = {
+          kind: itype,
+          checked: Boolean(inp.checked),
+          value: inp.value,
+          min: inp.min ? Number(inp.min) : 0,
+          max: inp.max ? Number(inp.max) : 100,
+          accent: normColor(cs.accentColor) || normColor(cs.color) || undefined,
+        }
+      }
+    }
     seen++
+    reportDomProgress()
 
     nodeRectChecks.push({
       el,
@@ -556,6 +599,90 @@ export function buildFigmaCaptureTree(
 
     const childOrg = { x: bx, y: by }
     const childWrapped: Array<{ el: Element | null; node: Record<string, unknown> }> = []
+
+    // Capture ::before text content when rendered visibly
+    const pushPseudoText = (pseudo: '::before' | '::after') => {
+      try {
+        const pcs = view.getComputedStyle(el, pseudo)
+        const rawC = pcs.content || ''
+        if (!rawC || rawC === 'none' || rawC === 'normal' || rawC === '""' || rawC === "''" || /^url\(/i.test(rawC)) return
+        const unquoted = rawC.replace(/^["']|["']$/g, '').trim()
+        if (!unquoted || pcs.display === 'none' || pcs.visibility !== 'visible' || parseFloat(pcs.opacity) <= 0.005) return
+        const pst = textStyleOf(pcs)
+        const padL = num(cs.paddingLeft)
+        const padT = num(cs.paddingTop)
+        const pw = Math.max(8, Math.min(bw, num(pcs.width) || unquoted.length * num(pcs.fontSize) * 0.7))
+        const ph = Math.max(8, Math.min(bh, num(pcs.height) || num(pcs.fontSize) * 1.3))
+        const px = pseudo === '::after' ? Math.max(0, bw - num(cs.paddingRight) - pw) : padL
+        seen++
+    reportDomProgress()
+        childWrapped.push({
+          el: null,
+          node: {
+            id: '',
+            type: 'text',
+            tag: pseudo,
+            name: unquoted.slice(0, 40),
+            bounds: { x: P(px), y: P(padT), width: P(pw), height: P(ph) },
+            text: applyTextTransform(unquoted, pcs.textTransform),
+            lines: [{ text: unquoted, bounds: { x: P(px), y: P(padT), width: P(pw), height: P(ph) } }],
+            asset: null,
+            style: pst,
+            children: [],
+          },
+        })
+      } catch {
+        // ignore pseudo-element read error
+      }
+    }
+
+    pushPseudoText('::before')
+
+    // Capture visible value/placeholder text on <input>/<textarea>/<select>
+    if (type === 'input') {
+      const inp = el as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+      let displayTxt = ''
+      let isPlaceholder = false
+      if (tag === 'select') {
+        const sel = el as HTMLSelectElement
+        displayTxt = sel.options?.[sel.selectedIndex]?.text || ''
+      } else {
+        const val = (inp as HTMLInputElement).value || ''
+        const ph = inp.getAttribute('placeholder') || ''
+        if (val && (inp as HTMLInputElement).type !== 'checkbox' && (inp as HTMLInputElement).type !== 'radio' && (inp as HTMLInputElement).type !== 'range') {
+          displayTxt = (inp as HTMLInputElement).type === 'password' ? '•'.repeat(Math.min(12, val.length)) : val
+        } else if (ph) {
+          displayTxt = ph
+          isPlaceholder = true
+        }
+      }
+      if (displayTxt.trim()) {
+        const st = textStyleOf(cs)
+        if (isPlaceholder) st.color = normColor(cs.color) || '#94a3b8'
+        const padL = num(cs.paddingLeft)
+        const padT = num(cs.paddingTop)
+        const tw = Math.max(8, bw - padL - num(cs.paddingRight))
+        const th = Math.max(8, bh - padT - num(cs.paddingBottom))
+        seen++
+    reportDomProgress()
+        childWrapped.push({
+          el: null,
+          node: {
+            id: '',
+            type: 'text',
+            tag: '#input-text',
+            name: displayTxt.slice(0, 40),
+            bounds: { x: P(padL), y: P(padT), width: P(tw), height: P(th) },
+            text: displayTxt,
+            lines: [{ text: displayTxt, bounds: { x: P(padL), y: P(padT), width: P(tw), height: P(th) } }],
+            asset: null,
+            style: { ...st, ...(isPlaceholder ? { opacity: 0.6 } : {}) },
+            children: [],
+          },
+        })
+      }
+    }
+
     for (const n of childNodesOf(el)) {
       if (seen >= MAX_NODES) break
       if (n.nodeType === 3) {
@@ -567,6 +694,8 @@ export function buildFigmaCaptureTree(
       }
     }
 
+    pushPseudoText('::after')
+
     // Flatten paint-less wrappers (when not root & not inside fixed overlay check)
     if (depth > 1 && !isFixedOrSticky && isPaintlessWrapper(el, cs, childWrapped)) {
       // Re-anchor single child to parent's origin
@@ -577,11 +706,8 @@ export function buildFigmaCaptureTree(
       return [only]
     }
 
-    const sortedKids = stackingContextSort(
-      childWrapped.filter((c) => c.el !== null) as Array<{ el: Element; node: Record<string, unknown> }>
-    )
-    const textKids = childWrapped.filter((c) => c.el === null)
-    node.children = [...textKids.map((x) => x.node), ...sortedKids.map((x) => x.node)]
+    const sortedKids = stackingContextSort(childWrapped)
+    node.children = sortedKids.map((x) => x.node)
     return finish()
   }
 
@@ -605,6 +731,8 @@ export function buildFigmaCaptureTree(
 
   const bcs = getComputedStyle(body)
   const hcs = getComputedStyle(document.documentElement)
+  const rootBgLayers = bgLayersOf(bcs, assetUrls)
+  const htmlBgLayers = rootBgLayers.length ? rootBgLayers : bgLayersOf(hcs, assetUrls)
   const documentNode: Record<string, unknown> = {
     id: 'document-root',
     type: 'container',
@@ -617,7 +745,7 @@ export function buildFigmaCaptureTree(
       display: 'block',
       position: 'static',
       backgroundColor: normColor(bcs.backgroundColor) || normColor(hcs.backgroundColor) || 'rgb(255, 255, 255)',
-      backgroundLayers: [],
+      backgroundLayers: htmlBgLayers,
       opacity: 1,
       clip: true,
     },

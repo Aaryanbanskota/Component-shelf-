@@ -16,7 +16,7 @@ declare const unsafeWindow: Window | undefined
  * is quiet for 800ms (with a bounded ceiling), and at least 2 rAFs have painted.
  */
 async function waitForReadiness(checkCancel: () => void, progress: ProgressReporter): Promise<void> {
-  progress(4, 'Stabilizing', 'Waiting for preloader, fonts, images & network idle…')
+  progress(2, 'Stabilizing', 'Checking preloaders & blocking overlays…')
 
   // Wait briefly for fullscreen preloaders if actively animating away
   const preDeadline = performance.now() + 2400
@@ -52,14 +52,18 @@ async function waitForReadiness(checkCancel: () => void, progress: ProgressRepor
     if (!s.getAttribute('srcset') && s.dataset.srcset) s.srcset = s.dataset.srcset
   })
 
+  progress(4, 'Stabilizing', 'Waiting for web fonts…')
   try {
     await Promise.race([document.fonts.ready, sleep(2500)])
   } catch {
     // ignore font API failure
   }
 
+  const allImgs = Array.from(document.images)
+  let decodedCount = 0
+  progress(5, 'Stabilizing', allImgs.length ? `Decoding ${allImgs.length} image(s)…` : 'No images to decode…')
   await Promise.all(
-    Array.from(document.images).map(async (img) => {
+    allImgs.map(async (img) => {
       if (!img.complete) {
         await Promise.race([
           new Promise<void>((res) => {
@@ -76,8 +80,14 @@ async function waitForReadiness(checkCancel: () => void, progress: ProgressRepor
           // ignore decode error
         }
       }
+      decodedCount++
+      if (allImgs.length > 0 && (decodedCount % 4 === 0 || decodedCount === allImgs.length)) {
+        progress(5 + (decodedCount / allImgs.length) * 5, 'Stabilizing', `Decoded ${decodedCount}/${allImgs.length} image(s)…`)
+      }
     })
   )
+
+  progress(10, 'Stabilizing', 'Waiting for network activity to settle…')
 
   // Network idle: wait until PerformanceObserver sees 800ms quiet (max 3.2s ceiling)
   await new Promise<void>((resolve) => {
@@ -147,6 +157,44 @@ function stopSmoothScrollEngines(): () => void {
     // ignore
   }
   return () => restorers.forEach((fn) => fn())
+}
+
+/**
+ * Waits for finite running animations/transitions inside or near the current
+ * viewport (and overall document when finalPass=true) so slow animations are
+ * not cut off by fast scroll steps.
+ */
+async function waitForActiveAnimations(
+  maxWaitMs: number,
+  checkCancel: () => void,
+  finalPass = false
+): Promise<void> {
+  if (maxWaitMs <= 0 || typeof document.getAnimations !== 'function') return
+  const deadline = performance.now() + maxWaitMs
+  while (performance.now() < deadline) {
+    checkCancel()
+    let hasRunningFinite = false
+    try {
+      for (const a of document.getAnimations()) {
+        if (a.playState !== 'running') continue
+        const eff = a.effect as KeyframeEffect | null
+        const tgt = eff?.target
+        if (!tgt || !(tgt instanceof Element) || tgt.id === 'cs-host' || tgt.closest('#cs-host')) continue
+        const timing = eff?.getComputedTiming?.()
+        if (!timing || timing.iterations === Infinity) continue
+        if (!finalPass) {
+          const r = tgt.getBoundingClientRect()
+          if (r.bottom < -120 || r.top > window.innerHeight + 120) continue
+        }
+        hasRunningFinite = true
+        break
+      }
+    } catch {
+      break
+    }
+    if (!hasRunningFinite) break
+    await sleep(60)
+  }
 }
 
 function simplifyPointsRdp(
@@ -273,24 +321,31 @@ export async function stabilizePage(
     }
   }
 
-  // Warm-up scroll top -> bottom in viewport-sized steps (or finer for thorough) -> return to y=0
+  // Warm-up scroll top -> bottom in animation-aware steps -> settle -> return to y=0
   if (doScroll) {
     const se = document.scrollingElement || htmlEl
-    const stepRatio = warmupSpeed === 'thorough' ? 0.35 : warmupSpeed === 'fast' ? 0.95 : 0.75
-    const stepWait = warmupSpeed === 'thorough' ? 120 : warmupSpeed === 'fast' ? 35 : 70
+    const stepRatio = warmupSpeed === 'thorough' ? 0.3 : warmupSpeed === 'fast' ? 0.85 : 0.5
+    const stepWait = warmupSpeed === 'thorough' ? 200 : warmupSpeed === 'fast' ? 55 : 130
+    const stepSettleMs = warmupSpeed === 'thorough' ? 2000 : warmupSpeed === 'fast' ? 180 : 850
     const maxY = () => Math.max(0, se.scrollHeight - window.innerHeight)
 
     window.scrollTo({ left: origScrollX, top: 0, behavior: 'instant' as ScrollBehavior })
     await waitRaf2()
+    await waitForActiveAnimations(stepSettleMs, checkCancel)
     markVisible()
     sampleCandidates(0)
 
     let y = 0
-    for (let i = 0; i < 240; i++) {
+    for (let i = 0; i < 400; i++) {
       checkCancel()
       const mY = maxY()
       if (i > 0 && y >= mY - 1) break
-      y = Math.min(y + Math.max(120, Math.floor(window.innerHeight * stepRatio)), mY)
+      y = Math.min(y + Math.max(100, Math.floor(window.innerHeight * stepRatio)), mY)
+      progress(
+        12 + Math.min(28, Math.round((y / Math.max(1, mY)) * 28)),
+        'Warming up page',
+        `Scrolling & settling animations (${Math.round((y / Math.max(1, mY)) * 100)}%)…`
+      )
       window.scrollTo({ left: origScrollX, top: y, behavior: 'instant' as ScrollBehavior })
       try {
         window.dispatchEvent(new Event('scroll'))
@@ -298,12 +353,19 @@ export async function stabilizePage(
         // ignore
       }
       await waitRaf2()
+      await sleep(stepWait)
+      await waitForActiveAnimations(stepSettleMs, checkCancel)
       markVisible()
       sampleCandidates(y)
-      await sleep(stepWait)
       if (y >= mY - 1 && maxY() <= mY + 1) break
     }
 
+    // Final settle pass before returning to top so slow transitions complete cleanly
+    progress(41, 'Settling animations', 'Waiting for remaining animations to complete…')
+    await waitForActiveAnimations(warmupSpeed === 'thorough' ? 3000 : warmupSpeed === 'fast' ? 300 : 1400, checkCancel, true)
+    markVisible()
+
+    progress(43, 'Stabilizing', 'Returning to top & freezing resting state…')
     window.scrollTo({ left: 0, top: 0, behavior: 'instant' as ScrollBehavior })
     try {
       window.dispatchEvent(new Event('scroll'))
@@ -311,7 +373,12 @@ export async function stabilizePage(
       // ignore
     }
     await waitRaf2()
-    await sleep(120)
+    await sleep(140)
+  } else {
+    progress(28, 'Settling animations', 'Settling viewport animations…')
+    await waitForActiveAnimations(warmupSpeed === 'thorough' ? 1500 : warmupSpeed === 'fast' ? 200 : 750, checkCancel)
+    markVisible()
+    progress(43, 'Stabilizing', 'Snapshotting active animations…')
   }
 
   for (const tc of trackCandidates) {

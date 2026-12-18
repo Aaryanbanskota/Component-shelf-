@@ -1,7 +1,7 @@
 (() => {
   'use strict'
 
-  const LATEST_SCANNER_VERSION = '2.0.0'
+  const LATEST_SCANNER_VERSION = '2.1.0'
   const REPO_RAW_SCRIPT_URL =
     'https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js'
 
@@ -470,8 +470,13 @@
     }
   })
 
+  function getFreshInstallUrl() {
+    const sep = SCRIPT_INSTALL_URL.includes('?') ? '&' : '?'
+    return `${SCRIPT_INSTALL_URL}${sep}v=${encodeURIComponent(LATEST_SCANNER_VERSION)}&t=${Date.now()}`
+  }
+
   function openScriptInstaller() {
-    window.open(SCRIPT_INSTALL_URL, '_blank', 'noopener')
+    window.open(getFreshInstallUrl(), '_blank', 'noopener')
     if (noTmDrawer && !scriptInstalled) {
       noTmDrawer.hidden = false
       noTmDrawer.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
@@ -510,6 +515,15 @@
   document.querySelectorAll('.b-tab').forEach((btn) => {
     btn.addEventListener('click', () => applyBrowserChoice(btn.dataset.browser))
   })
+
+  const reinstallLink = document.getElementById('reinstall-script-link')
+  if (reinstallLink) {
+    reinstallLink.setAttribute('href', getFreshInstallUrl())
+    reinstallLink.addEventListener('click', (e) => {
+      e.preventDefault()
+      openScriptInstaller()
+    })
+  }
 
   smartInstallBtn?.addEventListener('click', triggerUserscriptInstall)
   installScriptBtn?.addEventListener('click', openScriptInstaller)

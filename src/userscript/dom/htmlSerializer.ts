@@ -230,11 +230,20 @@ export function serializeStabilizedHtml(
     }
 
     if (el.tagName === 'IMG') {
-      const lazySrc = el.getAttribute('data-src') || el.getAttribute('data-lazy-src') || el.getAttribute('src') || ''
+      const rawSrc = el.getAttribute('src') || ''
+      const isTinyPlaceholder = /^data:image\/(?:gif|png);base64,R0lGOD|AAAA/i.test(rawSrc)
+      const lazySrc =
+        el.getAttribute('data-src') ||
+        el.getAttribute('data-lazy-src') ||
+        el.getAttribute('data-original') ||
+        el.getAttribute('data-url') ||
+        (isTinyPlaceholder ? '' : rawSrc)
       if (lazySrc) el.setAttribute('src', assets.rewriteUrl(lazySrc, opts.assetMode))
       el.removeAttribute('loading')
       el.removeAttribute('data-src')
       el.removeAttribute('data-lazy-src')
+      el.removeAttribute('data-original')
+      el.removeAttribute('data-url')
       el.removeAttribute('decoding')
       const ss = el.getAttribute('srcset') || el.getAttribute('data-srcset')
       if (ss) {
@@ -279,6 +288,14 @@ export function serializeStabilizedHtml(
       }
     } else if (el.tagName.toLowerCase() === 'svg') {
       inlineSvgUses(el as unknown as SVGSVGElement, document)
+      for (const svgImg of el.querySelectorAll('image')) {
+        const href = svgImg.getAttribute('href') || svgImg.getAttribute('xlink:href')
+        if (href && !href.startsWith('#') && !href.startsWith('data:')) {
+          const rewritten = assets.rewriteUrl(href, opts.assetMode)
+          if (svgImg.hasAttribute('href')) svgImg.setAttribute('href', rewritten)
+          if (svgImg.hasAttribute('xlink:href')) svgImg.setAttribute('xlink:href', rewritten)
+        }
+      }
     }
 
     // Rewrite inline style="background-image: url(...)"

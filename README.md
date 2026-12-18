@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://aaryanbanskota.github.io/Component-shelf-/">Setup Site</a>
   &nbsp;&middot;&nbsp;
-  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v2.0.0)</a>
+  <a href="https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js">Install Userscript (v2.1.0)</a>
   &nbsp;&middot;&nbsp;
   <a href="./assets/demo-of-site.mp4">Demo Video (MP4)</a>
   &nbsp;&middot;&nbsp;

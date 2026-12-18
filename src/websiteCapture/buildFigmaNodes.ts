@@ -327,7 +327,7 @@ export async function importWebsiteCapture(
       if (textFills.length > 0) {
         textNode.fills = textFills
       } else {
-        const textPaint = cssColorToSolidPaint(st.fill || st.color)
+        const textPaint = cssColorToSolidPaint(st.fill) || cssColorToSolidPaint(st.color)
         textNode.fills = textPaint ? [textPaint] : [{ type: 'SOLID', color: { r: 0.08, g: 0.08, b: 0.1 }, opacity: 1 }]
       }
 
@@ -364,12 +364,12 @@ export async function importWebsiteCapture(
         try { textNode.blendMode = blend } catch {}
       }
       const singleLine = (node.lines && node.lines.length <= 1) || st.whiteSpace === 'nowrap'
-      const padWidth = Math.max(6, Math.ceil(fontSize * 0.35))
+      const padWidth = Math.max(4, Math.ceil(fontSize * 0.25))
       if (singleLine && align !== 'center' && align !== 'right') {
         textNode.resize(w + padWidth, Math.max(h, fontSize))
         textNode.textAutoResize = 'WIDTH_AND_HEIGHT'
       } else {
-        textNode.resize(w + padWidth, Math.max(h, fontSize))
+        textNode.resize(Math.max(1, w), Math.max(h, fontSize))
         textNode.textAutoResize = 'HEIGHT'
       }
       applyCenterRotation(textNode, x, y, w, h, node.transform?.rotation)

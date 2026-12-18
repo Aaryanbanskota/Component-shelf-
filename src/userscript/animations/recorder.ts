@@ -162,26 +162,32 @@ export function buildAnimationsExport(
     '  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;',
   ]
 
-  // 1. GSAP / ScrollTrigger loader + replay (when detected)
+  // 1. GSAP / ScrollTrigger loader + timeline-aware replay (when detected)
   if (hooks.gsapTweens.length > 0 || hooks.scrollTriggers.length > 0) {
     const ver = hooks.libraries.gsapVersion || '3.12.5'
     lines.push(
       `  const initGsapReplay = () => {`,
       `    if (!window.gsap || reduced) return;`,
       `    if (window.ScrollTrigger) window.gsap.registerPlugin(window.ScrollTrigger);`,
+      `    const timelines = {};`
     )
-    for (const tw of hooks.gsapTweens.slice(0, 120)) {
+    for (const tl of hooks.gsapTimelines.slice(0, 80)) {
+      lines.push(`    try { timelines[${JSON.stringify(tl.id)}] = window.gsap.timeline(${JSON.stringify(tl.vars || {})}); } catch (_) {}`)
+    }
+    for (const tw of hooks.gsapTweens.slice(0, 400)) {
       if (!tw.targetSelector) continue
       const vars = { ...tw.vars }
       if (tw.scrollTrigger) vars.scrollTrigger = tw.scrollTrigger
+      const runner = tw.timelineId ? `(timelines[${JSON.stringify(tw.timelineId)}] || window.gsap)` : 'window.gsap'
+      const posArg = tw.timelineId && tw.position !== undefined ? `, ${JSON.stringify(tw.position)}` : ''
       if (tw.method === 'fromTo' && vars.from && vars.to) {
-        lines.push(`    try { window.gsap.fromTo(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars.from)}, ${JSON.stringify(vars.to)}); } catch (_) {}`)
+        lines.push(`    try { ${runner}.fromTo(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars.from)}, ${JSON.stringify(vars.to)}${posArg}); } catch (_) {}`)
       } else {
         const m = tw.method === 'from' || tw.method === 'set' ? tw.method : 'to'
-        lines.push(`    try { window.gsap.${m}(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars)}); } catch (_) {}`)
+        lines.push(`    try { ${runner}.${m}(${JSON.stringify(tw.targetSelector)}, ${JSON.stringify(vars)}${posArg}); } catch (_) {}`)
       }
     }
-    for (const st of hooks.scrollTriggers.slice(0, 60)) {
+    for (const st of hooks.scrollTriggers.slice(0, 150)) {
       lines.push(`    try { if (window.ScrollTrigger) window.ScrollTrigger.create(${JSON.stringify(st.config)}); } catch (_) {}`)
     }
     lines.push('  };')
@@ -212,15 +218,22 @@ export function buildAnimationsExport(
     )
   }
 
-  // 3. IntersectionObserver reveals
+  // 3. IntersectionObserver reveals (restore initial before-state offscreen so reveals replay on scroll)
   const ioWithAfter = hooks.intersectionReveals.filter((io) => io.after && io.targetSelector)
   if (ioWithAfter.length > 0) {
-    lines.push(`  const ioItems = ${JSON.stringify(ioWithAfter.slice(0, 150))};`)
+    lines.push(`  const ioItems = ${JSON.stringify(ioWithAfter.slice(0, 200))};`)
     lines.push(
       '  if ("IntersectionObserver" in window && !reduced) {',
       '    for (const item of ioItems) {',
       '      const el = document.querySelector(item.targetSelector);',
       '      if (!el) continue;',
+      '      const r = el.getBoundingClientRect();',
+      '      const inInitialView = r.top < window.innerHeight && r.bottom > 0;',
+      '      if (!inInitialView && item.before) {',
+      '        if (item.before.className && item.before.className !== item.after.className) el.className = item.before.className;',
+      '        if (item.before.opacity !== undefined && item.before.opacity !== item.after.opacity) el.style.opacity = item.before.opacity;',
+      '        if (item.before.transform && item.before.transform !== item.after.transform) el.style.transform = item.before.transform;',
+      '      }',
       '      const obs = new IntersectionObserver((entries) => {',
       '        for (const e of entries) {',
       '          if (e.isIntersecting && item.after) {',
@@ -240,36 +253,51 @@ export function buildAnimationsExport(
   // 4. WAAPI playback for standalone non-CSS animations
   const pureWaapi = stab.waapiSnapshot.filter((w) => w.kind === 'waapi' && w.keyframes.length >= 2 && w.targetSelector)
   if (pureWaapi.length > 0) {
-    lines.push(`  const waapiList = ${JSON.stringify(pureWaapi.slice(0, 80))};`)
+    lines.push(`  const waapiList = ${JSON.stringify(pureWaapi.slice(0, 120))};`)
     lines.push(
       '  if (!reduced) {',
       '    for (const w of waapiList) {',
       '      try {',
       '        const el = document.querySelector(w.targetSelector);',
-      '        if (el && el.animate) el.animate(w.keyframes, { duration: Number(w.timing.duration) || 300, delay: w.timing.delay || 0, easing: w.timing.easing || "ease", iterations: w.timing.iterations === "Infinity" ? Infinity : (Number(w.timing.iterations) || 1), fill: w.timing.fill || "none" });',
+      '        if (el && el.animate) el.animate(w.keyframes, { duration: Number(w.timing.duration) || 300, delay: w.timing.delay || 0, easing: w.timing.easing || "ease", iterations: w.timing.iterations === "Infinity" ? Infinity : (Number(w.timing.iterations) || 1), fill: w.timing.fill || "none", direction: w.timing.direction || "normal" });',
       '      } catch (_) {}',
       '    }',
       '  }'
     )
   }
 
-  // 5. Fallback scroll-scrubbed approximations (only when GSAP didn't cover them)
-  if (stab.sampledTracks.length > 0 && hooks.gsapTweens.length === 0) {
-    lines.push(`  const scrollTracks = ${JSON.stringify(stab.sampledTracks.slice(0, 80))};`)
+  // 5. Smoothly interpolated scroll-scrubbed approximations for elements not handled by GSAP
+  const gsapTargets = new Set(hooks.gsapTweens.map((t) => t.targetSelector).filter(Boolean))
+  const nonGsapTracks = stab.sampledTracks.filter((tr) => tr.targetSelector && !gsapTargets.has(tr.targetSelector))
+  if (nonGsapTracks.length > 0) {
+    lines.push(`  const scrollTracks = ${JSON.stringify(nonGsapTracks.slice(0, 120))};`)
     lines.push(
       '  if (!reduced && scrollTracks.length) {',
+      '    const lerp = (a, b, t) => a + (b - a) * t;',
       '    const applyTracks = () => {',
       '      const y = window.scrollY;',
       '      for (const tr of scrollTracks) {',
       '        const el = document.querySelector(tr.targetSelector);',
       '        if (!el || !tr.points.length) continue;',
-      '        let chosen = tr.points[0];',
-      '        for (const pt of tr.points) { if (y >= pt.t) chosen = pt; else break; }',
-      '        if (chosen.opacity !== undefined) el.style.opacity = String(chosen.opacity);',
+      '        let p0 = tr.points[0], p1 = tr.points[tr.points.length - 1];',
+      '        if (y <= p0.t) { p1 = p0; }',
+      '        else if (y >= p1.t) { p0 = p1; }',
+      '        else {',
+      '          for (let i = 0; i < tr.points.length - 1; i++) {',
+      '            if (y >= tr.points[i].t && y <= tr.points[i + 1].t) { p0 = tr.points[i]; p1 = tr.points[i + 1]; break; }',
+      '          }',
+      '        }',
+      '        const span = Math.max(1, p1.t - p0.t);',
+      '        const ratio = p0 === p1 ? 0 : Math.max(0, Math.min(1, (y - p0.t) / span));',
+      '        if (p0.opacity !== undefined && p1.opacity !== undefined) el.style.opacity = String(Number(lerp(p0.opacity, p1.opacity, ratio).toFixed(3)));',
+      '        const chosen = ratio >= 0.5 ? p1 : p0;',
       '        if (chosen.transform && chosen.transform !== "none") el.style.transform = chosen.transform;',
+      '        if (chosen.clipPath) el.style.clipPath = chosen.clipPath;',
+      '        if (chosen.filter) el.style.filter = chosen.filter;',
       '        if (chosen.cssVars) { for (const [k, v] of Object.entries(chosen.cssVars)) el.style.setProperty(k, v); }',
       '      }',
       '    };',
+      '    applyTracks();',
       '    window.addEventListener("scroll", () => requestAnimationFrame(applyTracks), { passive: true });',
       '  }'
     )

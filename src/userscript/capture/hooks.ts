@@ -306,7 +306,7 @@ export function installDocumentStartHooks(): HookRegistry {
             if (entry.isIntersecting && entry.target instanceof Element) {
               const rec = snapMap.get(entry.target)
               if (rec && !rec.after) {
-                requestAnimationFrame(() => {
+                const captureAfter = () => {
                   try {
                     const cs = getComputedStyle(entry.target)
                     rec.after = {
@@ -318,6 +318,10 @@ export function installDocumentStartHooks(): HookRegistry {
                   } catch {
                     // ignore disconnected element
                   }
+                }
+                requestAnimationFrame(() => {
+                  captureAfter()
+                  setTimeout(captureAfter, 450)
                 })
               }
             }

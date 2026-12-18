@@ -16,7 +16,7 @@ declare const GM_download: ((opts: { url: string; name: string; onerror?: () => 
 declare const GM_setValue: ((k: string, v: unknown) => void) | undefined
 declare const GM_getValue: ((k: string, def: unknown) => unknown) | undefined
 
-export const SCANNER_VERSION = '2.0.0'
+export const SCANNER_VERSION = '2.1.0'
 
 const UI_CSS = `
 :host{all:initial}
@@ -46,8 +46,20 @@ const UI_CSS = `
 .name{font-weight:700;font-size:13px;letter-spacing:-.01em;color:#0f172a}
 .pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:600;background:#eff6ff;border:1px solid #bfdbfe;color:#0284c7}
 .host{font-size:10.5px;color:#64748b;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.close-btn{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:15px;cursor:pointer}
-.close-btn:hover{background:#f1f5f9;color:#0f172a}
+.close-btn,.icon-btn{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;border:1px solid #e2e8f0;background:#f8fafc;color:#475569;font-size:14px;font-weight:700;cursor:pointer;flex-shrink:0}
+.close-btn:hover,.icon-btn:hover{background:#f1f5f9;color:#0f172a}
+.head-actions{display:flex;align-items:center;gap:6px}
+.info-backdrop{position:absolute;inset:0;z-index:20;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;padding:14px}
+.info-card{width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;box-shadow:0 18px 44px rgba(15,23,42,.22);display:flex;flex-direction:column;gap:9px;color:#0f172a}
+.info-head{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid #f1f5f9;padding-bottom:8px}
+.info-title{font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.info-meta{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:8px 10px;font-size:11px}
+.info-meta span{display:block;color:#64748b;font-size:10px}
+.info-meta b{color:#0f172a;font-weight:600}
+.info-summary{font-size:11.5px;color:#334155;line-height:1.45}
+.info-news{background:#f0f9ff;border:1px solid #bae6fd;border-radius:9px;padding:8px 10px;font-size:11px;color:#0c4a6e}
+.info-news b{display:block;margin-bottom:4px;font-size:11px;color:#0369a1}
+.info-news ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:3px}
 .notice{padding:6px 14px;background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:10.5px;font-weight:500;flex-shrink:0}
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 14px 0;background:#ffffff;flex-shrink:0}
 .tab-btn{border:1px solid #e2e8f0;border-radius:8px;padding:6px 4px;background:#f8fafc;color:#64748b;font:600 11px/1.1 inherit;cursor:pointer;text-align:center}
@@ -158,10 +170,35 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     <div class="head">
       <div class="mark"><svg viewBox="0 0 128 128" fill="none"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></div>
       <div class="title-col">
-        <div class="title-top"><span class="name">Component shelf</span><span class="pill">v2.0</span></div>
+        <div class="title-top"><span class="name">Component shelf</span><span class="pill">v2.1</span></div>
         <div class="host" id="hostname"></div>
       </div>
-      <button class="close-btn" id="close" type="button" title="Minimize">×</button>
+      <div class="head-actions">
+        <button class="icon-btn" id="info-btn" type="button" title="About this version" aria-label="Component info &amp; changelog">?</button>
+        <button class="close-btn" id="close" type="button" title="Minimize">×</button>
+      </div>
+    </div>
+    <div class="info-backdrop hidden" id="info-modal" role="dialog" aria-modal="true" aria-labelledby="info-title">
+      <div class="info-card">
+        <div class="info-head">
+          <div class="info-title" id="info-title"><span>Component shelf</span><span class="pill">v${SCANNER_VERSION}</span></div>
+          <button class="close-btn" id="info-close" type="button" title="Close info">×</button>
+        </div>
+        <div class="info-summary">Captures any live website with animation-aware stabilization into editable Figma Auto Layout layers, AI Design Specs (.md), and portable HTML/CSS/JS code.</div>
+        <div class="info-meta">
+          <div><span>Version</span><b>v${SCANNER_VERSION}</b></div>
+          <div><span>Added On</span><b>December 18, 2026</b></div>
+        </div>
+        <div class="info-news">
+          <b>What's New in v${SCANNER_VERSION}</b>
+          <ul>
+            <li>Animation-aware scroll warm-up that settles slow CSS, WAAPI &amp; GSAP animations</li>
+            <li>Accurate DOM-order text, link, button, form control &amp; pseudo-element capture</li>
+            <li>GSAP timeline reconstruction, replayable reveals &amp; interpolated scroll tracks</li>
+            <li>Real-time weighted loading bar during Snapshot &amp; Stabilize</li>
+          </ul>
+        </div>
+      </div>
     </div>
     <div class="notice">Use only on sites you own or have permission to copy.</div>
     <div class="tabs" role="tablist">
@@ -173,7 +210,7 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     <div class="body">
       <div class="panel">
         <div class="state"><span><i class="dot" id="dot"></i><span id="state">Ready</span></span><span class="pct" id="pct">0%</span></div>
-        <div class="track"><div class="bar" id="bar"></div></div>
+        <div class="track hidden" id="progress-track"><div class="bar" id="bar"></div></div>
         <div class="detail" id="detail">Stabilizes fonts, images & animations before Snapshot, Figma, AI Spec, or Code Export.</div>
       </div>
 
@@ -309,8 +346,10 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     if (cancelled) throw new CancelError()
   }
   const progress = (pct: number, state: string, detail?: string) => {
-    $('pct').textContent = `${Math.round(pct)}%`
-    $('bar').style.width = `${Math.max(0, Math.min(100, pct))}%`
+    const clamped = Math.max(0, Math.min(100, pct))
+    $('pct').textContent = `${Math.round(clamped)}%`
+    $('bar').style.width = `${clamped}%`
+    $('progress-track').classList.toggle('hidden', !busy && clamped === 0)
     $('state').textContent = state
     if (detail !== undefined) $('detail').textContent = detail
     $('dot').classList.toggle('on', busy)
@@ -324,6 +363,16 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     panes.forEach((p) => p.classList.toggle('hidden', p.id !== `pane-${tab}`))
   }
   tabBtns.forEach((b) => b.addEventListener('click', () => activateTab(b.dataset.tab || 'snapshot')))
+
+  $('info-btn').addEventListener('click', () => {
+    $('info-modal').classList.toggle('hidden')
+  })
+  $('info-close').addEventListener('click', () => {
+    $('info-modal').classList.add('hidden')
+  })
+  $('info-modal').addEventListener('click', (e) => {
+    if (e.target === $('info-modal')) $('info-modal').classList.add('hidden')
+  })
 
   $('launcher').addEventListener('click', () => {
     $('box').classList.remove('hidden')
@@ -393,6 +442,7 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
     const opts = readOptions()
     $('scan').textContent = '■ Cancel'
     $('scan').classList.add('stop')
+    progress(1, 'Starting snapshot', 'Preparing page stabilization…')
     $<HTMLButtonElement>('download').disabled = true
     $<HTMLButtonElement>('copy').disabled = true
     $<HTMLButtonElement>('aispec').disabled = true
@@ -412,9 +462,14 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
       })
       stabRestore = stab.restore
 
-      progress(55, 'Capturing DOM', 'Building per-line text rects, baked transforms & Fixed overlays…')
-      const built = buildFigmaCaptureTree(stab, { viewOnly: opts.captureMode === 'viewport', log: logger })
+      progress(48, 'Capturing DOM', 'Building per-line text rects, baked transforms & Fixed overlays…')
+      const built = buildFigmaCaptureTree(stab, {
+        viewOnly: opts.captureMode === 'viewport',
+        log: logger,
+        onProgress: (pct, detail) => progress(pct, 'Capturing DOM', detail),
+      })
       figmaReport = built.report
+      progress(71, 'DOM captured', `${built.stats.elements.toLocaleString()} nodes · ${built.stats.text.toLocaleString()} text layers`)
 
       // Inline images when requested
       const assetsMap: Record<string, { dataUri?: string; mime?: string; bytes?: number; error?: string }> = {}
@@ -442,7 +497,11 @@ export function mountUserscriptUI(hooks: HookRegistry): void {
           }
           progress(72 + Math.round(((i + 1) / urls.length) * 18), 'Embedding images', `${i + 1}/${urls.length}`)
         }
+      } else {
+        progress(90, 'Finalizing assets', 'Skipped inline image embedding')
       }
+
+      progress(91, 'Building payload', 'Assembling snapshot JSON…')
 
       const payload: SiteCapturePayload = {
         format: CAPTURE_FORMAT,
