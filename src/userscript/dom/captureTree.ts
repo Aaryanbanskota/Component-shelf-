@@ -499,6 +499,7 @@ export function buildFigmaCaptureTree(
 
     const nodeStyle = styleOf(cs, bw, bh, elScale)
     nodeStyle.opacity = effectiveOpacity
+    if (stab.unblurredEls.has(el)) nodeStyle.filter = null
     const node: Record<string, unknown> = {
       id: '',
       type,

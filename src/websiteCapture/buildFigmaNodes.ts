@@ -364,12 +364,14 @@ export async function importWebsiteCapture(
         try { textNode.blendMode = blend } catch {}
       }
       const singleLine = (node.lines && node.lines.length <= 1) || st.whiteSpace === 'nowrap'
+      const inAutoLayout = 'layoutMode' in parent && parent.layoutMode !== 'NONE'
       const padWidth = Math.max(4, Math.ceil(fontSize * 0.25))
-      if (singleLine && align !== 'center' && align !== 'right') {
+      if (!inAutoLayout && singleLine && align !== 'center' && align !== 'right') {
         textNode.resize(w + padWidth, Math.max(h, fontSize))
         textNode.textAutoResize = 'WIDTH_AND_HEIGHT'
       } else {
-        textNode.resize(Math.max(1, w), Math.max(h, fontSize))
+        const multiPad = align === 'left' || align === 'start' ? 2 : 0
+        textNode.resize(Math.max(1, w + multiPad), Math.max(h, fontSize))
         textNode.textAutoResize = 'HEIGHT'
       }
       applyCenterRotation(textNode, x, y, w, h, node.transform?.rotation)
@@ -568,9 +570,11 @@ export async function importWebsiteCapture(
     applyBordersToNode(frame, parseBorders(st, scale))
 
     const effects: Effect[] = [...parseBoxShadow(st.boxShadow, scale)]
-    const bgBlur = parseBlurEffect(st.backdropFilter, 'BACKGROUND_BLUR', scale)
+    const hasTranslucentFill = fills.some((f) => f.type === 'SOLID' && (f.opacity ?? 1) < 0.99)
+    const bgBlur = hasTranslucentFill ? parseBlurEffect(st.backdropFilter, 'BACKGROUND_BLUR', scale) : null
     if (bgBlur) effects.push(bgBlur)
-    const layerBlur = parseBlurEffect(st.filter, 'LAYER_BLUR', scale)
+    const isLeafVisual = !(node.children && node.children.length > 0)
+    const layerBlur = isLeafVisual ? parseBlurEffect(st.filter, 'LAYER_BLUR', scale) : null
     if (layerBlur) effects.push(layerBlur)
     if (effects.length > 0 && 'effects' in frame) {
       try { frame.effects = effects } catch {}
