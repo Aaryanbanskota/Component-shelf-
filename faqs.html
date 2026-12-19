@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Frequently Asked Questions (FAQs) — Component shelf</title>
+  <meta name="description" content="Answers to common questions about Component shelf, Tampermonkey website capture, Figma Auto Layout fidelity, HTML/CSS/JS code export, and local-first privacy." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="canonical" href="https://aaryanbanskota.github.io/Component-shelf-/faqs.html" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="apple-touch-icon" href="./assets/logo-only.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Component shelf" />
+  <meta property="og:title" content="Frequently Asked Questions (FAQs) — Component shelf" />
+  <meta property="og:description" content="Everything you need to know about capturing websites to Figma Auto Layout, exporting clean code, and browsing 1,975+ components." />
+  <meta property="og:url" content="https://aaryanbanskota.github.io/Component-shelf-/faqs.html" />
+  <meta property="og:image" content="https://aaryanbanskota.github.io/Component-shelf-/assets/hero-stag.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Home", "item": "https://aaryanbanskota.github.io/Component-shelf-/" },
+          { "@type": "ListItem", "position": 2, "name": "FAQs", "item": "https://aaryanbanskota.github.io/Component-shelf-/faqs.html" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Component shelf convert live websites into Figma Auto Layout?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "The Tampermonkey scanner stabilizes fonts, lazy images, and GSAP/WAAPI/CSS animations locally, captures exact per-line text bounds with Range.getClientRects() and CSS Color 4 values, and exports JSON that the Figma plugin builds into editable layers."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why are 1,975+ components loaded in 30-item chunks?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sharding the registry into 69 chunks across 9 categories keeps the plugin fast to boot and lets you cache only the categories you need inside figma.clientStorage without hitting GitHub API rate limits."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Component shelf send captured websites to any server?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Capture, stabilization, CSS extraction, asset bundling, and Figma node creation all run 100% locally in your browser and Figma Desktop."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the difference between Static and Live mode in Export as Code?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Static mode strips heavy framework runtimes and replays recorded GSAP, WAAPI, IntersectionObserver, hover, and scroll animations cleanly; Live mode keeps rewritten local scripts intact."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./site/styles.css" />
+  <link rel="stylesheet" href="./site/pages.css" />
+</head>
+<body class="subpage">
+  <header class="topbar sub-topbar">
+    <div class="edge-container topbar-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true"><img src="./assets/logo.svg" alt="" width="28" height="28" /></span>
+        <span class="brand-name">Component shelf</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="./index.html#setup-steps">Setup</a>
+        <a href="./components.html">Catalogs</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./changelog.html">What's New</a>
+        <a href="./faqs.html" class="active">FAQs</a>
+        <a class="nav-gh" href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="sub-main">
+    <nav class="sub-breadcrumb" aria-label="Breadcrumb">
+      <a href="./index.html">Home</a><span>/</span><span>FAQs</span>
+    </nav>
+
+    <section class="sub-hero">
+      <span class="sub-kicker">Help &amp; Answers</span>
+      <h1 class="sub-title">Frequently Asked Questions</h1>
+      <p class="sub-lead">Quick answers about website capture accuracy, animation stabilization, the 1,975+ component catalog, and local privacy.</p>
+    </section>
+
+    <article class="sub-section">
+      <h2>How does Component shelf convert live websites into Figma Auto Layout?</h2>
+      <p>The Tampermonkey scanner stabilizes web fonts, lazy-loaded images, and GSAP/WAAPI/CSS animations locally in your browser, measures per-line text bounds using <code>Range.getClientRects()</code>, and exports a JSON snapshot that the Figma plugin turns into editable layers.</p>
+    </article>
+
+    <article class="sub-section">
+      <h2>Why are the 1,975+ components loaded in 30-item chunks?</h2>
+      <p>Sharding the catalog into 69 chunks across 9 categories keeps the plugin instant to open and lets you pull only the categories you want from the Cloud Library into <code>figma.clientStorage</code>.</p>
+    </article>
+
+    <article class="sub-section">
+      <h2>Does Component shelf upload my captured pages to any server?</h2>
+      <p>No. Capture, CSS extraction, asset embedding, AI Spec generation, and Figma import all execute 100% locally in your browser and Figma Desktop.</p>
+    </article>
+
+    <article class="sub-section">
+      <h2>What is the difference between Static and Live mode in Export as Code?</h2>
+      <p><strong>Static mode</strong> removes framework runtime bundles and replays recorded GSAP timelines, WAAPI animations, <code>IntersectionObserver</code> reveals, hover effects, and scroll tracks via a clean standalone <code>script.js</code>. <strong>Live mode</strong> preserves rewritten site scripts.</p>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="edge-container">
+      <div class="footer-bottom">
+        <div class="footer-bottom-left">
+          <img src="./assets/logo.svg" alt="Component shelf" width="22" height="22" />
+          <a href="./index.html#setup-steps">Setup</a>
+          <a href="./components.html">Catalogs</a>
+          <a href="./docs.html">Documentations</a>
+          <a href="./changelog.html">What's New</a>
+          <a href="./faqs.html">FAQs</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="./terms.html">Terms &amp; Conditions</a>
+          <a href="./sitemap.xml">sitemap.xml</a>
+        </div>
+        <div class="footer-bottom-right">
+          <a href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -75,6 +75,7 @@ const routes = {
   '/components.html': path.join(rootDir, 'components.html'),
   '/docs.html': path.join(rootDir, 'docs.html'),
   '/changelog.html': path.join(rootDir, 'changelog.html'),
+  '/faqs.html': path.join(rootDir, 'faqs.html'),
   '/privacy.html': path.join(rootDir, 'privacy.html'),
   '/terms.html': path.join(rootDir, 'terms.html'),
   '/404.html': path.join(rootDir, '404.html'),
