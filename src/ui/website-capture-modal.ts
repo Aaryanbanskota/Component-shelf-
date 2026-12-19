@@ -174,6 +174,7 @@ export function initWebsiteCaptureUI(opts: {
   const reportCard = document.getElementById('capture-report-card')!
   const statusLbl = document.getElementById('capture-status-label')!
   const importBtn = document.getElementById('capture-import-btn') as HTMLButtonElement
+  const heroImportBtn = document.getElementById('capture-hero-import-btn') as HTMLButtonElement | null
 
   const LARGE_TEXT_DOM_LIMIT = 48 * 1024
   let memoryRawJson: string | null = null
@@ -184,7 +185,7 @@ export function initWebsiteCaptureUI(opts: {
   function syncGuideVisibility(hidden: boolean): void {
     if (guideCard) guideCard.style.display = hidden ? 'none' : 'flex'
     if (guideToggleBtn) {
-      guideToggleBtn.textContent = hidden ? 'See Guide' : 'Hide Guide'
+      guideToggleBtn.classList.toggle('active', !hidden)
       guideToggleBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true')
     }
   }
@@ -249,10 +250,13 @@ export function initWebsiteCaptureUI(opts: {
   function syncImportButton(): void {
     const canImport = Boolean(currentOutcome?.validation.valid && currentOutcome.payload && !importing)
     importBtn.disabled = !canImport
-    if (importing) {
-      importBtn.textContent = 'Importing…'
-    } else {
-      importBtn.textContent = simulatedEnv ? 'Import to Canvas' : 'Import to Figma'
+    if (heroImportBtn) heroImportBtn.disabled = !canImport
+    const label = importing ? 'Importing…' : simulatedEnv ? 'Import to Canvas' : 'Import to Figma'
+    importBtn.textContent = label
+    if (heroImportBtn) {
+      const span = heroImportBtn.querySelector('span')
+      if (span) span.textContent = label
+      else heroImportBtn.textContent = label
     }
   }
 
@@ -530,7 +534,13 @@ export function initWebsiteCaptureUI(opts: {
     )
   })
 
+  heroImportBtn?.addEventListener('click', () => {
+    if (!importBtn.disabled) importBtn.click()
+  })
+
   function open(): void {
+    document.getElementById('registry-view')?.classList.remove('open')
+    document.getElementById('registry-btn')?.classList.remove('active')
     view.classList.add('open')
     opts.onOpen()
     syncImportButton()

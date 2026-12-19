@@ -16909,8 +16909,9 @@
           if (lineStr.includes("underline")) textNode.textDecoration = "UNDERLINE";
           else if (lineStr.includes("line-through")) textNode.textDecoration = "STRIKETHROUGH";
         }
+        const singleLine = node.lines && node.lines.length <= 1 || st.whiteSpace === "nowrap";
         const lh = parsePx(st.lineHeight, void 0);
-        if (lh && lh > 0) {
+        if (!singleLine && lh && lh > 0) {
           textNode.lineHeight = { unit: "PIXELS", value: Math.max(8, Math.round(lh * scale)) };
         }
         const ls = parsePx(st.letterSpacing, void 0);
@@ -16931,7 +16932,6 @@
           } catch {
           }
         }
-        const singleLine = node.lines && node.lines.length <= 1 || st.whiteSpace === "nowrap";
         const inAutoLayout = "layoutMode" in parent && parent.layoutMode !== "NONE";
         const padWidth = Math.max(4, Math.ceil(fontSize * 0.25));
         if (!inAutoLayout && singleLine && align !== "center" && align !== "right") {

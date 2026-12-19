@@ -107,8 +107,9 @@ const countPill = document.getElementById('count-pill')!
 const envPill = document.getElementById('env-pill')!
 const browseThemeBtn = document.getElementById('browse-theme-btn')!
 const registryBtn = document.getElementById('registry-btn')!
-const registryPanel = document.getElementById('registry-panel')!
+const registryView = document.getElementById('registry-view')!
 const closeRegistryBtn = document.getElementById('close-registry')!
+const registryLatencyPill = document.getElementById('registry-latency-pill')
 const registrySourcePill = document.getElementById('registry-source-pill')!
 const registryStatusMsg = document.getElementById('registry-status-msg')!
 const registryRepoInput = document.getElementById('registry-repo-input') as HTMLInputElement
@@ -879,6 +880,24 @@ function syncRegistryInputsFromConfig(): void {
   if (registryBranchInput) registryBranchInput.value = cfg.branch
 }
 
+const CAT_ICONS: Record<string, string> = {
+  actions: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m4 2.5 8.5 5.2-3.8 1.2-1.7 3.6L4 2.5Z"/></svg>',
+  forms: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="11" height="9" rx="1.8"/><path d="M5 7h6M5 10h3.5"/></svg>',
+  layout: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M2.5 6.5h11M6.5 6.5v7"/></svg>',
+  navigation: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="m10.2 5.8-1.4 3.4-3.4 1.4 1.4-3.4 3.4-1.4Z"/></svg>',
+  overlays: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5 13.5 5.5 8 8.5 2.5 5.5 8 2.5Z"/><path d="m2.5 8.5 5.5 3 5.5-3"/><path d="m2.5 11.2 5.5 2.8 5.5-2.8"/></svg>',
+  feedback: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5a4 4 0 0 0-4 4v2.8L2.8 11h10.4L12 9.3V6.5a4 4 0 0 0-4-4Z"/><path d="M6.7 13a1.4 1.4 0 0 0 2.6 0"/></svg>',
+  display: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="11" height="10" rx="1.6"/><circle cx="6" cy="6.5" r="1"/><path d="m3.5 11.5 3.2-3 2.3 2.1 1.8-1.6 2.2 2.5"/></svg>',
+  data: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13V9M8 13V5M13 13V3"/></svg>',
+  templates: '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1.6"/><path d="M2.5 6h11M9 6v7.5"/></svg>',
+}
+
+let lastRegistryLatencyMs: number | null = null
+
+function setRegistryLatency(label: string): void {
+  if (registryLatencyPill) registryLatencyPill.textContent = label
+}
+
 function renderRegistryCategories(busy: boolean): void {
   if (!registryCategoryList) return
   const cats = registry.getCategoryProgress()
@@ -886,6 +905,11 @@ function renderRegistryCategories(busy: boolean): void {
   for (const cp of cats) {
     const row = document.createElement('div')
     row.className = 'reg-cat-row'
+
+    const ico = document.createElement('span')
+    ico.className = 'reg-cat-icon'
+    ico.setAttribute('aria-hidden', 'true')
+    ico.innerHTML = CAT_ICONS[cp.category] || CAT_ICONS.layout
 
     const meta = document.createElement('div')
     meta.className = 'reg-cat-meta'
@@ -919,7 +943,8 @@ function renderRegistryCategories(busy: boolean): void {
     if (!remaining) {
       const donePill = document.createElement('span')
       donePill.className = 'reg-done-pill'
-      donePill.textContent = '✓ Ready'
+      donePill.textContent = '✓'
+      donePill.title = 'All cached'
       btns.appendChild(donePill)
     } else {
       const plusBtn = document.createElement('button')
@@ -929,7 +954,7 @@ function renderRegistryCategories(busy: boolean): void {
       plusBtn.style.fontSize = '10px'
       plusBtn.disabled = busy
       plusBtn.textContent = '+30'
-      plusBtn.title = `Pull next 30 ${cp.label} components`
+      plusBtn.title = `Fetch 30 ${cp.label}`
       plusBtn.addEventListener('click', async () => {
         await fetchNextRegistryBatch(cp.category, false)
       })
@@ -942,19 +967,24 @@ function renderRegistryCategories(busy: boolean): void {
         allBtn.style.padding = '2px 7px'
         allBtn.style.fontSize = '10px'
         allBtn.disabled = busy
-        allBtn.textContent = 'Pull All'
-        allBtn.title = `Pull all ${cp.total} ${cp.label} components`
+        allBtn.textContent = 'All'
+        allBtn.title = `Fetch all ${cp.total} ${cp.label}`
         allBtn.addEventListener('click', async () => {
+          setRegistryLatency('Fetching…')
+          const t0 = performance.now()
           updateRegistryUI()
           await registry.fetchAllInCategory(cp.category, persistChunkBoth, () => {
             renderGrid()
           })
+          lastRegistryLatencyMs = Math.max(1, Math.round(performance.now() - t0))
+          setRegistryLatency(`${lastRegistryLatencyMs}ms · Synced`)
           renderGrid()
         })
         btns.appendChild(allBtn)
       }
     }
 
+    row.appendChild(ico)
     row.appendChild(meta)
     row.appendChild(btns)
     registryCategoryList.appendChild(row)
@@ -995,25 +1025,41 @@ function updateRegistryUI(): void {
 }
 
 async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.category, useQuery = true): Promise<void> {
+  setRegistryLatency('Fetching…')
+  const t0 = performance.now()
   updateRegistryUI()
   if (useQuery && state.query.trim()) {
     await registry.fetchNextForQuery(state.query, persistChunkBoth, category)
   } else {
     await registry.fetchNextBatch(persistChunkBoth, category)
   }
+  lastRegistryLatencyMs = Math.max(1, Math.round(performance.now() - t0))
+  setRegistryLatency(`${lastRegistryLatencyMs}ms · CDN`)
   renderGrid()
 }
 
-registryBtn.addEventListener('click', () => {
-  const open = registryPanel.style.display !== 'none'
-  registryPanel.style.display = open ? 'none' : 'flex'
-  registryBtn.classList.toggle('active', !open)
+function openRegistryView(): void {
+  detailView.classList.remove('open')
+  document.getElementById('capture-view')?.classList.remove('open')
+  browseView.classList.add('hidden')
+  registryView.classList.add('open')
+  registryBtn.classList.add('active')
   syncRegistryInputsFromConfig()
   updateRegistryUI()
+}
+
+function closeRegistryView(): void {
+  registryView.classList.remove('open')
+  registryBtn.classList.remove('active')
+  browseView.classList.remove('hidden')
+}
+
+registryBtn.addEventListener('click', () => {
+  if (registryView.classList.contains('open')) closeRegistryView()
+  else openRegistryView()
 })
 closeRegistryBtn.addEventListener('click', () => {
-  registryPanel.style.display = 'none'
-  registryBtn.classList.remove('active')
+  closeRegistryView()
 })
 registryPullNextBtn?.addEventListener('click', () => {
   void fetchNextRegistryBatch('all', false)
@@ -1041,11 +1087,7 @@ emptyFetchBtn?.addEventListener('click', () => {
   void fetchNextRegistryBatch(state.category, true)
 })
 moreOpenCloudBtn?.addEventListener('click', () => {
-  registryPanel.style.display = 'flex'
-  registryBtn.classList.add('active')
-  syncRegistryInputsFromConfig()
-  updateRegistryUI()
-  mainScroll.scrollTo({ top: 0, behavior: 'smooth' })
+  openRegistryView()
 })
 
 // Boot directly to Browse Catalog: hydrate local/cached first batch (30 items) cleanly without fetching all 792 at once
