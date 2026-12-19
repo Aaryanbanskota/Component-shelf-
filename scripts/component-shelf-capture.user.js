@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Component Shelf — Website Capture
 // @namespace    https://component-shelf.local/
-// @version      2.1.0
+// @version      2.1.1
 // @author       Aaryan Banskota
 // @description  Component shelf capture & code exporter: Stabilized DOM/Figma snapshots, Part A–J AI Design Specs, and Export as Code (Static/Live HTML+CSS+JS+Assets ZIP).
 // @icon         https://aaryanbanskota.github.io/Component-shelf-/assets/logo-only.png
@@ -4247,7 +4247,12 @@ ${clonedRoot.outerHTML}`,
       try {
         if (typeof PerformanceObserver !== "undefined") {
           obs = new PerformanceObserver((list) => {
-            if (list.getEntries().length > 0) lastResourceAt = performance.now();
+            for (const entry of list.getEntries()) {
+              if (!/\.(?:m3u8|mpd|ts|m4s|mp4|webm|mov)(?:[?#]|$)/i.test(entry.name || "")) {
+                lastResourceAt = performance.now();
+                break;
+              }
+            }
           });
           obs.observe({ entryTypes: ["resource"] });
         }
@@ -4693,7 +4698,7 @@ ${clonedRoot.outerHTML}`,
     <div class="head">
       <div class="mark"><svg viewBox="0 0 128 128" fill="none"><path d="M36 89 C13 80, 12 43, 35 28 C56 15, 104 20, 112 52 C117 77, 94 94, 68 87 C57 84, 57 67, 69 66 C82 65, 85 83, 69 102" stroke="#09090b" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="42" y="42" width="8.5" height="14.5" rx="4.25" transform="rotate(6 46 49)" fill="#09090b"/><rect x="65" y="42.5" width="8.5" height="14.5" rx="4.25" transform="rotate(-1 69 50)" fill="#09090b"/></svg></div>
       <div class="title-col">
-        <div class="title-top"><span class="name">Component shelf</span><span class="pill">v2.1</span></div>
+        <div class="title-top"><span class="name">Component shelf</span><span class="pill">v2.1.1</span></div>
         <div class="host" id="hostname"></div>
       </div>
       <div class="head-actions">
@@ -4710,11 +4715,12 @@ ${clonedRoot.outerHTML}`,
         <div class="info-summary">Captures any live website with animation-aware stabilization into editable Figma Auto Layout layers, AI Design Specs (.md), and portable HTML/CSS/JS code.</div>
         <div class="info-meta">
           <div><span>Version</span><b>v${SCANNER_VERSION}</b></div>
-          <div><span>Added On</span><b>December 18, 2026</b></div>
+          <div><span>Added On</span><b>December 19, 2026</b></div>
         </div>
         <div class="info-news">
           <b>What's New in v${SCANNER_VERSION}</b>
           <ul>
+            <li>Parallel 8-worker image embedding &amp; instant video frame capture (skips streaming loops)</li>
             <li>Animation-aware scroll warm-up that settles slow CSS, WAAPI &amp; GSAP animations</li>
             <li>Accurate DOM-order text, link, button, form control &amp; pseudo-element capture</li>
             <li>GSAP timeline reconstruction, replayable reveals &amp; interpolated scroll tracks</li>
@@ -5357,7 +5363,7 @@ ${clonedRoot.outerHTML}`,
       init_fidelity();
       init_stabilizer();
       init_utils();
-      SCANNER_VERSION = "2.1.0";
+      SCANNER_VERSION = "2.1.1";
       UI_CSS = `
 :host{all:initial}
 *{box-sizing:border-box}

@@ -1,7 +1,7 @@
 (() => {
   'use strict'
 
-  const LATEST_SCANNER_VERSION = '2.1.0'
+  const LATEST_SCANNER_VERSION = '2.1.1'
   const REPO_RAW_SCRIPT_URL =
     'https://raw.githubusercontent.com/Aaryanbanskota/Component-shelf-/main/scripts/component-shelf-capture.user.js'
 

@@ -10,7 +10,7 @@ const rootDir = path.resolve(__dirname, '..')
 const USERSCRIPT_BANNER = `// ==UserScript==
 // @name         Component Shelf — Website Capture
 // @namespace    https://component-shelf.local/
-// @version      2.1.0
+// @version      2.1.1
 // @author       Aaryan Banskota
 // @description  Component shelf capture & code exporter: Stabilized DOM/Figma snapshots, Part A–J AI Design Specs, and Export as Code (Static/Live HTML+CSS+JS+Assets ZIP).
 // @icon         https://aaryanbanskota.github.io/Component-shelf-/assets/logo-only.png

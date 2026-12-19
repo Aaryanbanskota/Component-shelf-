@@ -97,7 +97,12 @@ async function waitForReadiness(checkCancel: () => void, progress: ProgressRepor
     try {
       if (typeof PerformanceObserver !== 'undefined') {
         obs = new PerformanceObserver((list) => {
-          if (list.getEntries().length > 0) lastResourceAt = performance.now()
+          for (const entry of list.getEntries()) {
+            if (!/\.(?:m3u8|mpd|ts|m4s|mp4|webm|mov)(?:[?#]|$)/i.test(entry.name || '')) {
+              lastResourceAt = performance.now()
+              break
+            }
+          }
         })
         obs.observe({ entryTypes: ['resource'] })
       }
