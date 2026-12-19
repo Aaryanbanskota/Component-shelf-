@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Frequently Asked Questions (FAQs) — Component shelf</title>
-  <meta name="description" content="Answers to common questions about Component shelf, Tampermonkey website capture, Figma Auto Layout fidelity, HTML/CSS/JS code export, and local-first privacy." />
+  <meta name="description" content="Answers to common questions about Component shelf, Tampermonkey website capture, Figma Auto Layout fidelity, HTML/CSS/JS code export, CSS Color 4, and local-first privacy." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#09090b" />
   <link rel="canonical" href="https://aaryanbanskota.github.io/Component-shelf-/faqs.html" />
@@ -34,34 +34,42 @@
           {
             "@type": "Question",
             "name": "How does Component shelf convert live websites into Figma Auto Layout?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "The Tampermonkey scanner stabilizes fonts, lazy images, and GSAP/WAAPI/CSS animations locally, captures exact per-line text bounds with Range.getClientRects() and CSS Color 4 values, and exports JSON that the Figma plugin builds into editable layers."
-            }
+            "acceptedAnswer": { "@type": "Answer", "text": "The Tampermonkey scanner stabilizes fonts, lazy images, and GSAP/WAAPI/CSS animations locally, captures exact per-line text bounds with Range.getClientRects() and CSS Color 4 values, and exports JSON that the Figma plugin builds into editable layers." }
           },
           {
             "@type": "Question",
-            "name": "Why are 1,975+ components loaded in 30-item chunks?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Sharding the registry into 69 chunks across 9 categories keeps the plugin fast to boot and lets you cache only the categories you need inside figma.clientStorage without hitting GitHub API rate limits."
-            }
+            "name": "Why are the 1,975+ components loaded in 30-item chunks?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Sharding the registry into 69 chunks across 9 categories keeps the plugin fast to boot and lets you cache only the categories you need inside figma.clientStorage without hitting GitHub API rate limits." }
           },
           {
             "@type": "Question",
-            "name": "Does Component shelf send captured websites to any server?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No. Capture, stabilization, CSS extraction, asset bundling, and Figma node creation all run 100% locally in your browser and Figma Desktop."
-            }
+            "name": "Does Component shelf upload my captured pages to any server?",
+            "acceptedAnswer": { "@type": "Answer", "text": "No. Capture, stabilization, CSS extraction, asset bundling, and Figma node creation all run 100% locally in your browser and Figma Desktop." }
           },
           {
             "@type": "Question",
             "name": "What is the difference between Static and Live mode in Export as Code?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Static mode strips heavy framework runtimes and replays recorded GSAP, WAAPI, IntersectionObserver, hover, and scroll animations cleanly; Live mode keeps rewritten local scripts intact."
-            }
+            "acceptedAnswer": { "@type": "Answer", "text": "Static mode strips heavy framework runtimes and replays recorded GSAP, WAAPI, IntersectionObserver, hover, and scroll animations cleanly; Live mode keeps rewritten local scripts intact." }
+          },
+          {
+            "@type": "Question",
+            "name": "How does Component shelf handle slow scroll animations, blurs, and hover reveals?",
+            "acceptedAnswer": { "@type": "Answer", "text": "During stabilization, the scanner scrolls step-by-step and waits for finite animations in the viewport to settle, probes interactive cards for hover-revealed images, and interpolates fade, blur, and box-expansion tracks in exported code." }
+          },
+          {
+            "@type": "Question",
+            "name": "Are modern CSS colors like oklch(), oklab(), and display-p3 preserved in Figma?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. The Figma builder includes native CSS Color 4 converters for oklch, oklab, display-p3, and srgb-linear so modern Tailwind v4 and gradient palettes import accurately." }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I capture video streaming sites without waiting for video downloads?",
+            "acceptedAnswer": { "@type": "Answer", "text": "Yes. Component shelf skips streaming manifest and video URLs (.m3u8, .mpd, .mp4, .webm, blob:), captures live video frames via offscreen canvas, and embeds images in parallel with a 4.5s timeout." }
+          },
+          {
+            "@type": "Question",
+            "name": "What is the AI Design Spec (.md) and how do I use it?",
+            "acceptedAnswer": { "@type": "Answer", "text": "The AI Spec distills layout hierarchy, palette tokens, typography scales, animations, and asset context into structured Markdown you can paste into Cursor, Claude, Antigravity, or v0." }
           }
         ]
       }
@@ -100,28 +108,106 @@
     <section class="sub-hero">
       <span class="sub-kicker">Help &amp; Answers</span>
       <h1 class="sub-title">Frequently Asked Questions</h1>
-      <p class="sub-lead">Quick answers about website capture accuracy, animation stabilization, the 1,975+ component catalog, and local privacy.</p>
+      <p class="sub-lead">Click any question below to expand the answer about website capture, Figma Auto Layout accuracy, code export, and privacy.</p>
     </section>
 
-    <article class="sub-section">
-      <h2>How does Component shelf convert live websites into Figma Auto Layout?</h2>
-      <p>The Tampermonkey scanner stabilizes web fonts, lazy-loaded images, and GSAP/WAAPI/CSS animations locally in your browser, measures per-line text bounds using <code>Range.getClientRects()</code>, and exports a JSON snapshot that the Figma plugin turns into editable layers.</p>
-    </article>
+    <section class="faq-list" aria-label="Frequently Asked Questions">
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>How does Component shelf convert live websites into Figma Auto Layout?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">The Tampermonkey scanner stabilizes web fonts, lazy-loaded images, and GSAP/WAAPI/CSS animations locally in your browser, measures exact per-line text bounds using <code>Range.getClientRects()</code>, extracts CSS Color 4 values, and exports JSON that the Figma plugin builds into editable layers.</div>
+      </div>
 
-    <article class="sub-section">
-      <h2>Why are the 1,975+ components loaded in 30-item chunks?</h2>
-      <p>Sharding the catalog into 69 chunks across 9 categories keeps the plugin instant to open and lets you pull only the categories you want from the Cloud Library into <code>figma.clientStorage</code>.</p>
-    </article>
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Why are the 1,975+ components loaded in 30-item chunks?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Sharding the catalog into 69 chunks across 9 categories keeps the Figma plugin instant to open and lets you pull only the categories you want from the Cloud Component Library into <code>figma.clientStorage</code> without hitting GitHub API rate limits.</div>
+      </div>
 
-    <article class="sub-section">
-      <h2>Does Component shelf upload my captured pages to any server?</h2>
-      <p>No. Capture, CSS extraction, asset embedding, AI Spec generation, and Figma import all execute 100% locally in your browser and Figma Desktop.</p>
-    </article>
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Does Component shelf upload my captured pages to any external server?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">No. DOM capture, CSS extraction, asset bundling, AI Spec generation, and Figma node creation all run 100% locally inside your browser and Figma Desktop with zero tracking or backend capture servers.</div>
+      </div>
 
-    <article class="sub-section">
-      <h2>What is the difference between Static and Live mode in Export as Code?</h2>
-      <p><strong>Static mode</strong> removes framework runtime bundles and replays recorded GSAP timelines, WAAPI animations, <code>IntersectionObserver</code> reveals, hover effects, and scroll tracks via a clean standalone <code>script.js</code>. <strong>Live mode</strong> preserves rewritten site scripts.</p>
-    </article>
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>What is the difference between Static and Live mode in Export as Code?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel"><strong>Static mode</strong> removes heavy framework bundles and replays recorded GSAP timelines, WAAPI animations, <code>IntersectionObserver</code> reveals, hover effects, and interpolated scroll tracks via a clean standalone <code>script.js</code>. <strong>Live mode</strong> preserves rewritten site scripts intact.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>How does it handle slow scroll animations, blurs, and hover-revealed images?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">During scroll warm-up, the stabilizer waits for active finite animations inside each viewport step to settle instead of rushing past them. It also probes interactive cards for hover-revealed images and records opacity, blur, width, height, and transform tracks so exported code replays them smoothly.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Are modern CSS colors like oklch(), oklab(), and display-p3 preserved in Figma?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Yes. The Figma builder includes native CSS Color 4 converters for <code>oklch()</code>, <code>oklab()</code>, <code>color(display-p3 ...)</code>, and <code>color(srgb-linear ...)</code> so modern Tailwind v4 and gradient palettes import accurately.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Can I capture video streaming sites without waiting for video downloads?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Yes. Component shelf automatically skips streaming manifests and video files (<code>.m3u8</code>, <code>.mpd</code>, <code>.mp4</code>, <code>.webm</code>, <code>blob:</code>), snapshots live <code>&lt;video&gt;</code> frames via an offscreen canvas, and fetches images in parallel with 8 workers and a 4.5s timeout.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>What happens if a website's custom font isn't installed in Figma?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Component shelf attempts to load each family and weight in the CSS font stack, falls back cleanly to <code>Inter</code> with matching weight/style when a font isn't available locally in Figma, and reports any substituted font families in the import summary.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>What is the AI Design Spec (.md) and how do I use it?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">The Part A–J AI Design Spec distills section hierarchy, fixed overlays, color palettes, gradients, typography scales, animations, and responsive rules into clean Markdown you can paste directly into Cursor, Claude, Antigravity, or v0.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Can I import Framer .make archives into Figma?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Yes. Open the <strong>Import Website</strong> page in the Figma plugin and click the <strong>.make</strong> button in the top bar to load a <code>.make</code> or <code>.zip</code> archive directly onto your canvas.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>How do I update the Tampermonkey capture script to the latest version?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Visit the <a href="./index.html#setup-steps">Setup page</a>. It automatically detects your installed scanner version and displays an <strong>Update Scanner</strong> button whenever a newer release (like <code>v2.1.1</code>) is available.</div>
+      </div>
+
+      <div class="faq-item">
+        <button class="faq-trigger" type="button" aria-expanded="false">
+          <span>Is Component shelf free and which websites am I allowed to capture?</span>
+          <span class="faq-plus" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 3v10M3 8h10"/></svg></span>
+        </button>
+        <div class="faq-panel">Yes, Component shelf is free and open-source under the MIT License. Please use the website capture and code exporter only on websites you own, maintain, or have explicit permission to copy.</div>
+      </div>
+    </section>
   </main>
 
   <footer class="footer">
@@ -144,5 +230,15 @@
       </div>
     </div>
   </footer>
+
+  <script>
+    document.querySelectorAll('.faq-trigger').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.faq-item')
+        const isOpen = item.classList.toggle('open')
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+      })
+    })
+  </script>
 </body>
 </html>
