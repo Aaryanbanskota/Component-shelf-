@@ -541,6 +541,8 @@ export function initWebsiteCaptureUI(opts: {
   function open(): void {
     document.getElementById('registry-view')?.classList.remove('open')
     document.getElementById('registry-btn')?.classList.remove('active')
+    document.getElementById('unsupported-view')?.classList.remove('open')
+    document.getElementById('unsupported-btn')?.classList.remove('active')
     view.classList.add('open')
     opts.onOpen()
     syncImportButton()

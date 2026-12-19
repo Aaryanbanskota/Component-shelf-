@@ -137,8 +137,9 @@ const errorText = document.getElementById('error-text')!
 const errorClose = document.getElementById('error-close')!
 const unsupportedBtn = document.getElementById('unsupported-btn')!
 const closeUnsupportedBtn = document.getElementById('close-unsupported')!
-const unsupportedModal = document.getElementById('unsupported-panel')!
+const unsupportedView = document.getElementById('unsupported-view')!
 const unsupportedList = document.getElementById('unsupported-list')!
+const unsupportedCountPill = document.getElementById('unsupported-count-pill')
 
 // Detail elements
 const backBtn = document.getElementById('back-btn')!
@@ -460,6 +461,8 @@ function renderDetailView(): void {
 
   registryView.classList.remove('open')
   registryBtn.classList.remove('active')
+  unsupportedView.classList.remove('open')
+  unsupportedBtn.classList.remove('active')
   browseView.style.display = 'none'
   detailView.classList.add('open')
   insertCta.disabled = state.busy
@@ -629,16 +632,31 @@ function triggerInsert(params: InsertParams): void {
 
 function renderUnsupportedList(): void {
   unsupportedList.innerHTML = ''
+  if (unsupportedCountPill) {
+    unsupportedCountPill.textContent = `${UNSUPPORTED_ITEMS.length} item${UNSUPPORTED_ITEMS.length === 1 ? '' : 's'}`
+  }
   UNSUPPORTED_ITEMS.forEach((u) => {
     const item = document.createElement('div')
-    item.className = 'meta-card'
-    item.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <strong>${u.name}</strong>
+    item.className = 'reg-cat-row'
+
+    const ico = document.createElement('span')
+    ico.className = 'reg-cat-icon'
+    ico.setAttribute('aria-hidden', 'true')
+    ico.innerHTML =
+      '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path d="M8 5.2v3.3M8 10.8h.01"/></svg>'
+
+    const meta = document.createElement('div')
+    meta.className = 'reg-cat-meta'
+    meta.innerHTML = `
+      <div class="reg-cat-head">
+        <span class="reg-cat-name">${u.name}</span>
         <span class="src-badge ${u.source}">${SOURCES[u.source].label}</span>
       </div>
-      <div style="color:var(--muted)">${u.reason}</div>
+      <div style="font-size:10.5px;color:var(--muted);line-height:1.35;">${u.reason}</div>
     `
+
+    item.appendChild(ico)
+    item.appendChild(meta)
     unsupportedList.appendChild(item)
   })
 }
@@ -720,14 +738,31 @@ browseThemeBtn.addEventListener('click', () => {
 
 errorClose.addEventListener('click', () => setError(''))
 
+function openUnsupportedView(): void {
+  detailView.classList.remove('open')
+  registryView.classList.remove('open')
+  registryBtn.classList.remove('active')
+  document.getElementById('capture-view')?.classList.remove('open')
+  browseView.style.display = 'none'
+  unsupportedView.classList.add('open')
+  unsupportedBtn.classList.add('active')
+  state.showUnsupported = true
+}
+
+function closeUnsupportedView(): void {
+  unsupportedView.classList.remove('open')
+  unsupportedBtn.classList.remove('active')
+  state.showUnsupported = false
+  browseView.style.display = 'flex'
+}
+
 unsupportedBtn.addEventListener('click', () => {
-  state.showUnsupported = !state.showUnsupported
-  unsupportedModal.style.display = state.showUnsupported ? 'block' : 'none'
+  if (unsupportedView.classList.contains('open')) closeUnsupportedView()
+  else openUnsupportedView()
 })
 
 closeUnsupportedBtn.addEventListener('click', () => {
-  state.showUnsupported = false
-  unsupportedModal.style.display = 'none'
+  closeUnsupportedView()
 })
 
 backBtn.addEventListener('click', () => {
@@ -1042,6 +1077,8 @@ async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.categ
 
 function openRegistryView(): void {
   detailView.classList.remove('open')
+  unsupportedView.classList.remove('open')
+  unsupportedBtn.classList.remove('active')
   document.getElementById('capture-view')?.classList.remove('open')
   browseView.style.display = 'none'
   registryView.classList.add('open')

@@ -87,14 +87,6 @@
           <button id="error-close" class="quick-ins" type="button">Dismiss</button>
         </div>
 
-        <div id="unsupported-panel" style="display:none;margin-bottom:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <strong>Unsupported / Animation-Only Items</strong>
-            <button class="chip" id="close-unsupported" type="button">Close</button>
-          </div>
-          <div id="unsupported-list" style="display:flex;flex-direction:column;gap:8px;"></div>
-        </div>
-
         <div id="cards-grid" class="cards-grid"></div>
 
         <!-- Bottom Fetch-More Prompt when scrolling past currently loaded results -->
@@ -287,6 +279,40 @@
           </div>
           <button class="chip" id="registry-fetch-btn" type="button" style="margin-top:6px;width:100%;height:26px;">Save &amp; Sync</button>
         </details>
+      </div>
+    </div>
+
+    <!-- Dedicated Unsupported / Animation-Only Notes Page -->
+    <div id="unsupported-view" class="detail-view">
+      <div class="detail-topbar">
+        <div class="detail-nav-row">
+          <button id="close-unsupported" class="icon-btn back-btn" type="button" title="Back to catalog" aria-label="Back to catalog">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5 5.5 8 10 12.5"/></svg>
+          </button>
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
+            <span class="reg-cloud-badge" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5h.01"/></svg>
+            </span>
+            <strong class="detail-title">Runtime-Only Notes</strong>
+          </div>
+          <span class="pill sim" id="unsupported-count-pill">0 items</span>
+        </div>
+      </div>
+
+      <div class="detail-scroll">
+        <div class="page-hero">
+          <div class="page-hero-top">
+            <div class="page-hero-stat">
+              <div class="page-hero-kpi">Excluded Primitives</div>
+              <div class="page-hero-sub">Runtime-only hooks &amp; non-static effects</div>
+            </div>
+            <span class="reg-cloud-badge" aria-hidden="true" style="width:28px;height:28px;">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m8 2.5 5.5 10H2.5L8 2.5Z"/><path d="M8 6.5v2.5M8 10.8h.01"/></svg>
+            </span>
+          </div>
+        </div>
+
+        <div id="unsupported-list" class="registry-cat-list"></div>
       </div>
     </div>
 

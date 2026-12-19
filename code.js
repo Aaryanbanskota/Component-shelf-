@@ -15622,6 +15622,14 @@
     if (/^data:image\/(png|jpeg|jpg|webp|gif|bmp|x-icon|avif)/i.test(trimmed)) {
       return { allowed: true, isDataUrl: true, isSvgData: false };
     }
+    if (/^blob:/i.test(trimmed) || /\.(?:mp4|webm|mov|m4v|m3u8|mpd|ts|avi|mkv)(?:[?#]|$)/i.test(trimmed)) {
+      return {
+        allowed: false,
+        isDataUrl: false,
+        isSvgData: false,
+        reason: "Video/stream URL skipped (not a static image)."
+      };
+    }
     if (/^https:\/\//i.test(trimmed)) {
       return { allowed: true, isDataUrl: false, isSvgData: false };
     }
@@ -15686,7 +15694,10 @@
           }
         }
         if (typeof fetch === "function") {
-          const res = await fetch(url);
+          const res = await Promise.race([
+            fetch(url),
+            new Promise((_, rej) => setTimeout(() => rej(new Error("Image fetch timed out (4s)")), 4e3))
+          ]);
           if (!res || typeof res.ok === "boolean" && !res.ok) {
             return { ok: false, reason: `HTTP ${res ? res.status : "error"} loading image` };
           }
@@ -16836,6 +16847,37 @@
       const percent = Math.min(99, Math.round(processed / totalNodes * 100));
       onProgress({ phase, processed, total: totalNodes, percent, detail });
     };
+    const uniqueUrls = /* @__PURE__ */ new Set();
+    const collectUrls = (n, depth = 0) => {
+      if (depth > MAX_CAPTURE_DEPTH) return;
+      if (n.asset?.kind === "image" && n.asset.url && !n.asset.url.startsWith("data:")) {
+        uniqueUrls.add(n.asset.url);
+      }
+      if (Array.isArray(n.style?.backgroundLayers)) {
+        for (const l of n.style.backgroundLayers) {
+          if (l.kind === "image" && l.url && !l.url.startsWith("data:")) uniqueUrls.add(l.url);
+        }
+      }
+      for (const c of n.children || []) collectUrls(c, depth + 1);
+    };
+    collectUrls(payload.document);
+    if (uniqueUrls.size > 0) {
+      const urlQueue = [...uniqueUrls].slice(0, 180);
+      let loadedAssets = 0;
+      emitProgress("assets", `Pre-loading ${urlQueue.length} unique asset(s)\u2026`);
+      const workers = Array.from({ length: Math.min(8, urlQueue.length) }, async () => {
+        while (urlQueue.length > 0) {
+          const u = urlQueue.shift();
+          if (!u) break;
+          await assetLoader.loadImage(u);
+          loadedAssets++;
+          if (loadedAssets % 8 === 0 || loadedAssets === uniqueUrls.size) {
+            emitProgress("assets", `Loaded ${loadedAssets} asset(s)\u2026`);
+          }
+        }
+      });
+      await Promise.all(workers);
+    }
     async function buildNode(node, parent, isRoot = false) {
       processed += 1;
       if (processed > MAX_CAPTURE_NODES) {

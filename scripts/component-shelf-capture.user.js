@@ -2307,7 +2307,21 @@ ${pseudoRules.join("\n")}`);
       if (tag === "video") {
         const v = el;
         let url = v.poster || null;
-        if (url) assetUrls.add(url);
+        if (url) {
+          assetUrls.add(url);
+        } else if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+          try {
+            const vc = document.createElement("canvas");
+            vc.width = Math.min(1280, v.videoWidth);
+            vc.height = Math.min(720, Math.round(vc.width / v.videoWidth * v.videoHeight));
+            const vx = vc.getContext("2d");
+            if (vx) {
+              vx.drawImage(v, 0, 0, vc.width, vc.height);
+              url = vc.toDataURL("image/jpeg", 0.85);
+            }
+          } catch {
+          }
+        }
         node.asset = { kind: "image", url, alt: "video", naturalWidth: v.videoWidth || 0, naturalHeight: v.videoHeight || 0 };
         return finish();
       }
@@ -4963,30 +4977,39 @@ ${clonedRoot.outerHTML}`,
         figmaReport = built.report;
         progress(71, "DOM captured", `${built.stats.elements.toLocaleString()} nodes · ${built.stats.text.toLocaleString()} text layers`);
         const assetsMap = {};
-        if (opts.embedImages && built.assetUrls.size) {
-          progress(72, "Embedding images", `Fetching ${built.assetUrls.size} image(s)…`);
-          const urls = [...built.assetUrls];
-          for (let i = 0; i < urls.length; i++) {
-            checkCancel();
-            const u = urls[i];
-            try {
-              const { blob, contentType } = await gmFetchBlob(u, { timeoutMs: 15e3, retries: 1 });
-              if (blob.size <= 8 * 1024 * 1024) {
-                const dataUri = await new Promise((res, rej) => {
-                  const fr = new FileReader();
-                  fr.onload = () => res(String(fr.result || ""));
-                  fr.onerror = () => rej(fr.error);
-                  fr.readAsDataURL(blob);
-                });
-                assetsMap[u] = { dataUri, mime: contentType || blob.type, bytes: blob.size };
+        const embedUrls = [...built.assetUrls].filter((u) => !/^blob:/i.test(u) && !/\.(?:mp4|webm|mov|m4v|m3u8|mpd|ts|avi|mkv)(?:[?#]|$)/i.test(u)).slice(0, 120);
+        if (opts.embedImages && embedUrls.length) {
+          progress(72, "Embedding images", `Fetching ${embedUrls.length} image(s)…`);
+          let done = 0;
+          const queue = [...embedUrls];
+          const worker = async () => {
+            while (queue.length > 0) {
+              checkCancel();
+              const u = queue.shift();
+              if (!u) break;
+              try {
+                const { blob, contentType } = await gmFetchBlob(u, { timeoutMs: 4500, retries: 0 });
+                if (blob.size <= 2.5 * 1024 * 1024 && !/^(?:video|audio)/i.test(contentType || blob.type || "")) {
+                  const dataUri = await new Promise((res, rej) => {
+                    const fr = new FileReader();
+                    fr.onload = () => res(String(fr.result || ""));
+                    fr.onerror = () => rej(fr.error);
+                    fr.readAsDataURL(blob);
+                  });
+                  assetsMap[u] = { dataUri, mime: contentType || blob.type, bytes: blob.size };
+                }
+              } catch (e) {
+                if (opts.allowGmProxy || !/^https:\/\//i.test(u)) {
+                  assetsMap[u] = { error: e instanceof Error ? e.message : String(e) };
+                }
               }
-            } catch (e) {
-              if (opts.allowGmProxy || !/^https:\/\//i.test(u)) {
-                assetsMap[u] = { error: e instanceof Error ? e.message : String(e) };
+              done++;
+              if (done % 4 === 0 || done === embedUrls.length) {
+                progress(72 + Math.round(done / embedUrls.length * 18), "Embedding images", `${done}/${embedUrls.length}`);
               }
             }
-            progress(72 + Math.round((i + 1) / urls.length * 18), "Embedding images", `${i + 1}/${urls.length}`);
-          }
+          };
+          await Promise.all(Array.from({ length: Math.min(8, embedUrls.length) }, () => worker()));
         } else {
           progress(90, "Finalizing assets", "Skipped inline image embedding");
         }

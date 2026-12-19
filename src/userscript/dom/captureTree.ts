@@ -579,7 +579,22 @@ export function buildFigmaCaptureTree(
     if (tag === 'video') {
       const v = el as HTMLVideoElement
       let url: string | null = v.poster || null
-      if (url) assetUrls.add(url)
+      if (url) {
+        assetUrls.add(url)
+      } else if (v.readyState >= 2 && v.videoWidth > 0 && v.videoHeight > 0) {
+        try {
+          const vc = document.createElement('canvas')
+          vc.width = Math.min(1280, v.videoWidth)
+          vc.height = Math.min(720, Math.round((vc.width / v.videoWidth) * v.videoHeight))
+          const vx = vc.getContext('2d')
+          if (vx) {
+            vx.drawImage(v, 0, 0, vc.width, vc.height)
+            url = vc.toDataURL('image/jpeg', 0.85)
+          }
+        } catch {
+          // cross-origin video tainted canvas; keep null poster
+        }
+      }
       node.asset = { kind: 'image', url, alt: 'video', naturalWidth: v.videoWidth || 0, naturalHeight: v.videoHeight || 0 }
       return finish()
     }

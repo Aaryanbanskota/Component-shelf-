@@ -262,6 +262,39 @@ export async function importWebsiteCapture(
     onProgress({ phase, processed, total: totalNodes, percent, detail })
   }
 
+  // Pre-warm unique image/background URLs in parallel (concurrency 8) so node building never stalls sequentially
+  const uniqueUrls = new Set<string>()
+  const collectUrls = (n: CaptureNode, depth = 0) => {
+    if (depth > MAX_CAPTURE_DEPTH) return
+    if (n.asset?.kind === 'image' && n.asset.url && !n.asset.url.startsWith('data:')) {
+      uniqueUrls.add(n.asset.url)
+    }
+    if (Array.isArray(n.style?.backgroundLayers)) {
+      for (const l of n.style.backgroundLayers) {
+        if (l.kind === 'image' && l.url && !l.url.startsWith('data:')) uniqueUrls.add(l.url)
+      }
+    }
+    for (const c of n.children || []) collectUrls(c, depth + 1)
+  }
+  collectUrls(payload.document)
+  if (uniqueUrls.size > 0) {
+    const urlQueue = [...uniqueUrls].slice(0, 180)
+    let loadedAssets = 0
+    emitProgress('assets', `Pre-loading ${urlQueue.length} unique asset(s)…`)
+    const workers = Array.from({ length: Math.min(8, urlQueue.length) }, async () => {
+      while (urlQueue.length > 0) {
+        const u = urlQueue.shift()
+        if (!u) break
+        await assetLoader.loadImage(u)
+        loadedAssets++
+        if (loadedAssets % 8 === 0 || loadedAssets === uniqueUrls.size) {
+          emitProgress('assets', `Loaded ${loadedAssets} asset(s)…`)
+        }
+      }
+    })
+    await Promise.all(workers)
+  }
+
   async function buildNode(node: CaptureNode, parent: Host, isRoot = false): Promise<SceneNode | null> {
     processed += 1
     if (processed > MAX_CAPTURE_NODES) {

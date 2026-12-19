@@ -116,6 +116,14 @@ function isAllowedImageUrl(url: string): { allowed: boolean; isDataUrl: boolean;
   if (/^data:image\/(png|jpeg|jpg|webp|gif|bmp|x-icon|avif)/i.test(trimmed)) {
     return { allowed: true, isDataUrl: true, isSvgData: false }
   }
+  if (/^blob:/i.test(trimmed) || /\.(?:mp4|webm|mov|m4v|m3u8|mpd|ts|avi|mkv)(?:[?#]|$)/i.test(trimmed)) {
+    return {
+      allowed: false,
+      isDataUrl: false,
+      isSvgData: false,
+      reason: 'Video/stream URL skipped (not a static image).',
+    }
+  }
   if (/^https:\/\//i.test(trimmed)) {
     return { allowed: true, isDataUrl: false, isSvgData: false }
   }
@@ -195,7 +203,10 @@ export function createAssetLoader(assetsMap?: Record<string, CaptureEmbeddedAsse
       }
 
       if (typeof fetch === 'function') {
-        const res = await fetch(url)
+        const res = await Promise.race([
+          fetch(url),
+          new Promise<never>((_, rej) => setTimeout(() => rej(new Error('Image fetch timed out (4s)')), 4000)),
+        ])
         if (!res || (typeof res.ok === 'boolean' && !res.ok)) {
           return { ok: false, reason: `HTTP ${res ? res.status : 'error'} loading image` }
         }
