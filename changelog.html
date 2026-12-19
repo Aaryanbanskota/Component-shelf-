@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Changelog &amp; Release Notes — Component shelf</title>
+  <meta name="description" content="Version history and release notes for Component shelf Figma plugin and Tampermonkey capture scanner (v2.1.1, v2.1.0, v2.0.0)." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="canonical" href="https://aaryanbanskota.github.io/Component-shelf-/changelog.html" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="apple-touch-icon" href="./assets/logo-only.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Component shelf" />
+  <meta property="og:title" content="Changelog &amp; Release Notes — Component shelf" />
+  <meta property="og:description" content="Track the latest updates to Component shelf: v2.1.1 streaming-safe parallel capture, dedicated Cloud Library &amp; Runtime-Only Notes pages, and v2.1.0 animation-aware stabilization." />
+  <meta property="og:url" content="https://aaryanbanskota.github.io/Component-shelf-/changelog.html" />
+  <meta property="og:image" content="https://aaryanbanskota.github.io/Component-shelf-/assets/hero-stag.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./site/styles.css" />
+  <link rel="stylesheet" href="./site/pages.css" />
+</head>
+<body class="subpage">
+  <header class="topbar sub-topbar">
+    <div class="edge-container topbar-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true"><img src="./assets/logo.svg" alt="" width="28" height="28" /></span>
+        <span class="brand-name">Component shelf</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="./index.html#setup-steps">Setup</a>
+        <a href="./components.html">Components</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./changelog.html" class="active">Changelog</a>
+        <a class="nav-gh" href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="sub-main">
+    <nav class="sub-breadcrumb" aria-label="Breadcrumb">
+      <a href="./index.html">Home</a><span>/</span><span>Changelog</span>
+    </nav>
+
+    <section class="sub-hero">
+      <span class="sub-kicker">Releases</span>
+      <h1 class="sub-title">Changelog</h1>
+      <p class="sub-lead">Latest releases for the Component shelf Figma plugin, Tampermonkey website capture scanner, and setup site.</p>
+    </section>
+
+    <article class="sub-section">
+      <h2>v2.1.1 <span class="sub-badge">December 19, 2026</span></h2>
+      <ul>
+        <li>8-worker parallel image embedding with 4.5s timeout and automatic skipping of video/streaming URLs (<code>.m3u8</code>, <code>.mpd</code>, <code>.mp4</code>, <code>.webm</code>, <code>blob:</code>).</li>
+        <li>Instant offscreen canvas frame capture for live <code>&lt;video&gt;</code> elements without a <code>poster</code> attribute.</li>
+        <li>Parallel asset pre-warming in Figma import (<code>assetLoader.ts</code> + <code>buildFigmaNodes.ts</code>) to eliminate slow sequential fetches.</li>
+        <li>Dedicated full-page views for Cloud Component Library (with live fetch latency indicator), Import Website, and Runtime-Only Notes.</li>
+      </ul>
+    </article>
+
+    <article class="sub-section">
+      <h2>v2.1.0 <span class="sub-badge">December 18, 2026</span></h2>
+      <ul>
+        <li>Animation-aware scroll warm-up that settles slow CSS transitions, WAAPI, and GSAP animations before capture.</li>
+        <li>CSS Color 4 support (<code>oklch</code>, <code>oklab</code>, <code>display-p3</code>, <code>srgb-linear</code>) and safe <code>normColor</code> parsing.</li>
+        <li>GSAP timeline reconstruction, replayable <code>IntersectionObserver</code> reveals, hover-reveal probing, and smoothly interpolated scroll tracks.</li>
+        <li>On-demand weighted loading bar and <code>?</code> version info modal inside the userscript panel.</li>
+      </ul>
+    </article>
+
+    <article class="sub-section">
+      <h2>v2.0.0 <span class="sub-badge">December 2026</span></h2>
+      <ul>
+        <li>Modular TypeScript userscript with <code>@run-at document-start</code> hooks, Export as Code (Static &amp; Live ZIP), and 10-site Playwright fidelity harness.</li>
+        <li>Category-sharded GitHub CDN registry for 1,975+ Figma components.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="edge-container">
+      <div class="footer-bottom">
+        <div class="footer-bottom-left">
+          <img src="./assets/logo.svg" alt="Component shelf" width="22" height="22" />
+          <a href="./index.html">Home</a>
+          <a href="./components.html">Components</a>
+          <a href="./docs.html">Docs</a>
+          <a href="./privacy.html">Privacy</a>
+          <a href="./terms.html">Terms</a>
+        </div>
+        <div class="footer-bottom-right">
+          <a href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

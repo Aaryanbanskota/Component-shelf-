@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Component shelf</title>
+  <meta name="description" content="Component shelf runs 100% locally in your browser and Figma Desktop with zero analytics, zero tracking cookies, and no external capture servers." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="canonical" href="https://aaryanbanskota.github.io/Component-shelf-/privacy.html" />
+  <link rel="icon" type="image/svg+xml" href="./assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./site/styles.css" />
+  <link rel="stylesheet" href="./site/pages.css" />
+</head>
+<body class="subpage">
+  <header class="topbar sub-topbar">
+    <div class="edge-container topbar-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true"><img src="./assets/logo.svg" alt="" width="28" height="28" /></span>
+        <span class="brand-name">Component shelf</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="./index.html#setup-steps">Setup</a>
+        <a href="./components.html">Components</a>
+        <a href="./docs.html">Docs</a>
+        <a href="./changelog.html">Changelog</a>
+        <a class="nav-gh" href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="sub-main">
+    <nav class="sub-breadcrumb" aria-label="Breadcrumb">
+      <a href="./index.html">Home</a><span>/</span><span>Privacy Policy</span>
+    </nav>
+
+    <section class="sub-hero">
+      <span class="sub-kicker">100% Local-First</span>
+      <h1 class="sub-title">Privacy Policy</h1>
+      <p class="sub-lead">Component shelf is engineered to run completely locally inside your browser and Figma Desktop.</p>
+    </section>
+
+    <article class="sub-section">
+      <h2>No Capture Servers or Telemetry</h2>
+      <p>Neither the Figma plugin nor the Tampermonkey capture script sends captured DOM trees, screenshots, CSS, assets, or user activity to any third-party analytics or backend server.</p>
+      <h2>Local Storage &amp; CDN Cache</h2>
+      <ul>
+        <li><strong>Figma Plugin:</strong> Caches public component registry chunks fetched from GitHub / jsDelivr CDN inside Figma's local <code>figma.clientStorage</code>.</li>
+        <li><strong>Userscript Scanner:</strong> Stores your chosen warmup speed and export mode locally via <code>GM_setValue</code>.</li>
+        <li><strong>Setup Website:</strong> Uses no tracking cookies or third-party ad trackers.</li>
+      </ul>
+    </article>
+  </main>
+
+  <footer class="footer">
+    <div class="edge-container">
+      <div class="footer-bottom">
+        <div class="footer-bottom-left">
+          <img src="./assets/logo.svg" alt="Component shelf" width="22" height="22" />
+          <a href="./index.html">Home</a>
+          <a href="./components.html">Components</a>
+          <a href="./docs.html">Docs</a>
+          <a href="./changelog.html">Changelog</a>
+          <a href="./terms.html">Terms</a>
+        </div>
+        <div class="footer-bottom-right">
+          <a href="https://github.com/Aaryanbanskota/Component-shelf-" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

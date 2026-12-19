@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://aaryanbanskota.github.io/Component-shelf-/sitemap.xml

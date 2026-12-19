@@ -18,6 +18,8 @@ const mimeTypes = {
   '.jpeg': 'image/jpeg',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 }
 
 const clients = new Set()
@@ -70,7 +72,16 @@ const routes = {
   '/': path.join(__dirname, 'index.html'),
   '/setup': path.join(rootDir, 'index.html'),
   '/index.html': path.join(rootDir, 'index.html'),
+  '/components.html': path.join(rootDir, 'components.html'),
+  '/docs.html': path.join(rootDir, 'docs.html'),
+  '/changelog.html': path.join(rootDir, 'changelog.html'),
+  '/privacy.html': path.join(rootDir, 'privacy.html'),
+  '/terms.html': path.join(rootDir, 'terms.html'),
+  '/404.html': path.join(rootDir, '404.html'),
+  '/robots.txt': path.join(rootDir, 'robots.txt'),
+  '/sitemap.xml': path.join(rootDir, 'sitemap.xml'),
   '/site/styles.css': path.join(rootDir, 'site', 'styles.css'),
+  '/site/pages.css': path.join(rootDir, 'site', 'pages.css'),
   '/site/app.js': path.join(rootDir, 'site', 'app.js'),
   '/assets/logo.svg': path.join(rootDir, 'assets', 'logo.svg'),
   '/assets/logo-only.png': path.join(rootDir, 'assets', 'logo-only.png'),
