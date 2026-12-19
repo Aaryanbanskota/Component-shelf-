@@ -458,6 +458,8 @@ function renderDetailView(): void {
     return
   }
 
+  registryView.classList.remove('open')
+  registryBtn.classList.remove('active')
   browseView.style.display = 'none'
   detailView.classList.add('open')
   insertCta.disabled = state.busy
@@ -1041,7 +1043,7 @@ async function fetchNextRegistryBatch(category: CategoryId | 'all' = state.categ
 function openRegistryView(): void {
   detailView.classList.remove('open')
   document.getElementById('capture-view')?.classList.remove('open')
-  browseView.classList.add('hidden')
+  browseView.style.display = 'none'
   registryView.classList.add('open')
   registryBtn.classList.add('active')
   syncRegistryInputsFromConfig()
@@ -1051,7 +1053,7 @@ function openRegistryView(): void {
 function closeRegistryView(): void {
   registryView.classList.remove('open')
   registryBtn.classList.remove('active')
-  browseView.classList.remove('hidden')
+  browseView.style.display = 'flex'
 }
 
 registryBtn.addEventListener('click', () => {
